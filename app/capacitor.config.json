@@ -9,6 +9,14 @@
   "plugins": {
     "LocalNotifications": {
       "iconColor": "#4f46e5"
+    },
+    "BackgroundRunner": {
+      "label": "ru.myhome.organizer.sync",
+      "src": "runners/sync.js",
+      "event": "checkChanges",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
     }
   }
 }

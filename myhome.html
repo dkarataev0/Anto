@@ -431,7 +431,7 @@ html[data-theme="dark"] .toast .tbar{background:#4338ca}
    ===================================================================== */
 const VERSION = 3;
 const STORE_KEY = 'myhome.v1';
-const APP_VER = '1.0.0';
+const APP_VER = '1.2.0';
 
 /* ---------- утилиты ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -576,7 +576,7 @@ function defaultData(houseName) {
     notes: [], bdays: [], goals: [], expiry: [],
     archive: [], templates: DEFAULT_TEMPLATES.slice(), freq: {},
     budget: { limit: 0, month: monthKey(), spent: 0 },
-    settings: { theme: 'system', big: false, hidden: [], pin: '', pinUntil: 0, sound: true, hints: {}, notifDay: '', beepDay: '', confettiDay: '', nav: DEFAULT_NAV.slice() },
+    settings: { theme: 'system', big: false, hidden: [], pin: '', pinUntil: 0, sound: true, notifyChanges: true, hints: {}, notifDay: '', beepDay: '', confettiDay: '', nav: DEFAULT_NAV.slice() },
     ui: {}
   };
 }
@@ -2442,7 +2442,8 @@ VIEWS.settings = () => {
   s += '<div class="list"><div class="row"><div class="main"><div class="t">Системные уведомления</div><div class="s">' + esc(permText) + (NATIVE ? '. Напоминание в 9:00 в дни событий — даже когда приложение закрыто.' : '. Раз в день, пока вкладка открыта или приложение установлено.') + '</div></div></div>' +
     (perm === 'default' ? setRow('bell', 'Разрешить уведомления', '', 'notifAsk') : '') +
     setRow('bell', 'Проверить', 'Показать уведомление и проиграть сигнал', 'notifTest') +
-    swRow('Звуковой сигнал', 'Короткий сигнал при срочных событиях', st.sound, 'setSound') + '</div>';
+    swRow('Звуковой сигнал', 'Короткий сигнал при срочных событиях', st.sound, 'setSound') +
+    (SYNC ? swRow('Изменения от семьи', NATIVE ? 'Уведомление, когда другой участник что-то добавил или изменил — даже при закрытом приложении (проверка примерно раз в 15 минут)' : 'Уведомление, когда другой участник что-то добавил или изменил, пока сайт открыт', st.notifyChanges, 'setNotifyChanges') : '') + '</div>';
   s += secH('Безопасность');
   s += '<div class="list">' + (st.pin ? setRow('lock', 'Сменить ПИН', '', 'pinSet') + setRow('lock', 'Отключить ПИН', '', 'pinOff', '', true) : setRow('lock', 'Установить ПИН-код', '4 цифры, разблокировка на 12 часов', 'pinSet')) +
     '<div class="row"><div class="main"><div class="s">' + icon('info', 'sm') + esc(PIN_NOTE) + ' Любой, у кого есть доступ к браузеру или резервной копии, сможет прочитать данные.</div></div></div></div>';
@@ -2464,6 +2465,10 @@ VIEWS.settings = () => {
 ACT.setTheme = el => { if (DB.settings.theme === el.dataset.v) return; themeTransition(() => { DB.settings.theme = el.dataset.v; save(); render(); }, el); };
 ACT.setBig = () => { DB.settings.big = !DB.settings.big; save(); render(); };
 ACT.setSound = () => { DB.settings.sound = !DB.settings.sound; save(); render(); if (DB.settings.sound) beep(); };
+ACT.setNotifyChanges = async () => {
+  DB.settings.notifyChanges = !DB.settings.notifyChanges; save(); render(); bgConfigure();
+  if (DB.settings.notifyChanges && NATIVE && nativePerm !== 'granted') ACT.notifAsk();
+};
 ACT.setSection = el => { const k = el.dataset.k; const hd = DB.settings.hidden; const i = hd.indexOf(k); if (i >= 0) hd.splice(i, 1); else hd.push(k); save(); render(); };
 ACT.notifAsk = async () => {
   if (plug('LocalNotifications')) {
@@ -3004,6 +3009,7 @@ function loadSync() {
 }
 function saveSync() {
   try { if (SYNC) localStorage.setItem(SYNC_STORE, JSON.stringify(SYNC)); else localStorage.removeItem(SYNC_STORE); } catch (e) {}
+  if (!SYNC && NATIVE) bgConfigure();               /* отключились от семьи — фоновая проверка больше не нужна */
 }
 /* общие данные → плоский набор записей «ключ → объект» */
 function flatten(D) {
@@ -3071,14 +3077,38 @@ function setRecord(key, data) {
     upsertIn(DB[coll], parts.slice(2).join(':'), data, coll === 'archive');
   }
 }
+/* понятное описание изменения: «Новая задача: Вынести мусор» */
+const CH_KIND = { shop: ['🛒', 'Покупки'], tasks: ['✅', 'Задача'], pays: ['💳', 'Платёж'], meters: ['🔢', 'Счётчик'], cabinets: ['🗂', 'Личный кабинет'], monthly: ['🔁', 'Ежемесячный платёж'],
+  filters: ['🔧', 'Фильтр'], tools: ['🧰', 'Инструмент'], plants: ['🪴', 'Растение'], debts: ['💸', 'Долг'], notes: ['📝', 'Заметка'], bdays: ['🎂', 'День рождения'], goals: ['🎯', 'Цель'], expiry: ['⏳', 'Срок годности'] };
+function describeChange(key, before, after) {
+  const p = key.split(':');
+  const coll = p[0] === 'h' ? p[2] : p[0] === 'g' && p.length > 2 ? p[1] : p[0] === 'house' ? 'house' : '';
+  if (coll === 'house') return !before && after ? '🏠 Новый дом: ' + (after.name || '') : !after && before ? '🏠 Удалён дом: ' + (before.name || '') : '';
+  const k = CH_KIND[coll]; if (!k) return '';
+  const it = after || before || {};
+  const name = String(it.title || it.name || it.who || it.text || '').split('\n')[0].slice(0, 60) || 'без названия';
+  if (!after) return k[0] + ' Удалено (' + k[1].toLowerCase() + '): ' + name;
+  if (!before) return k[0] + ' ' + (coll === 'shop' ? 'В список покупок: ' : 'Новое — ' + k[1].toLowerCase() + ': ') + name;
+  if (!before.done && after.done) return k[0] + ' ' + (coll === 'shop' ? 'Куплено: ' : 'Выполнено: ') + name;
+  if (!before.paid && after.paid) return k[0] + ' Оплачено: ' + name;
+  if (coll === 'meters' && arr(after.readings).length > arr(before.readings).length) return k[0] + ' Новые показания: ' + name;
+  if (coll === 'plants' && after.last !== before.last) return '💧 Полито: ' + name;
+  return k[0] + ' Изменено (' + k[1].toLowerCase() + '): ' + name;
+}
+let remoteMsgs = [];
 function applyRemote(rows) {
   const touched = [];
+  let before = null;
   rows.forEach(r => {
     if (!r || !r.key || r.device === SYNC.device) return;
     const p = SYNC.pending[r.key];
     if (p && p.ts > r.ts) return;                 /* локальная правка новее — она уйдёт на сервер */
     if (p) delete SYNC.pending[r.key];
+    if (!before) before = flatten(DB);
+    const prev = before[r.key] ? JSON.parse(JSON.stringify(before[r.key])) : null;
     setRecord(r.key, r.deleted ? null : r.data);
+    const m = describeChange(r.key, prev, r.deleted ? null : r.data);
+    if (m && (r.deleted ? !!prev : SYNC.base[r.key] !== hashStr(stableStr(r.data)))) remoteMsgs.push(m);
     touched.push(r.key);
   });
   if (!touched.length) return 0;
@@ -3149,11 +3179,34 @@ async function syncNow(opts) {
   } finally {
     syncBusy = false; saveSync();
   }
-  if (applied) {
-    save(); render();
-    if (!opts.quiet) toast('Обновлено с другого устройства: ' + applied + ' ' + plural(applied, 'изменение', 'изменения', 'изменений'));
-  }
+  if (applied) { save(); render(); }
+  notifyRemote(!!opts.quiet);
+  if (SYNC && SYNC.rev !== bgRevSent) bgConfigure();
   if (syncAgain || (syncState === 'ok' && Object.keys(SYNC.pending).length)) { syncAgain = false; schedulePush(400); }
+}
+
+/* --- уведомления о чужих изменениях --- */
+let remoteNotifId = 0;
+function notifyRemote(quiet) {
+  const msgs = remoteMsgs.splice(0);
+  if (!msgs.length || quiet || !DB) return;
+  if (!document.hidden) toast(msgs.length === 1 ? msgs[0] : msgs[0] + ' — и ещё ' + (msgs.length - 1), null, 5000);
+  if (!DB.settings.notifyChanges || isLocked()) return;
+  if (!document.hidden) return;                     /* приложение на экране — хватит всплывающей подсказки */
+  const title = msgs.length === 1 ? 'Мой Home: изменение от семьи' : 'Мой Home: ' + msgs.length + ' ' + plural(msgs.length, 'изменение', 'изменения', 'изменений') + ' от семьи';
+  const body = msgs.slice(0, 6).join('\n') + (msgs.length > 6 ? '\n…и ещё ' + (msgs.length - 6) : '');
+  const LN = plug('LocalNotifications');
+  if (LN) { LN.schedule({ notifications: [{ id: 7600 + (remoteNotifId++ % 50), title, body, schedule: { at: new Date(Date.now() + 500), allowWhileIdle: true } }] }).catch(() => {}); return; }
+  if ('Notification' in window && Notification.permission === 'granted') showNotification(title, body);
+}
+/* фоновая проверка в Android-приложении (Capacitor Background Runner): раз в ~15 минут, даже когда приложение закрыто */
+const BG_LABEL = 'ru.myhome.organizer.sync';
+let bgRevSent = -1;
+async function bgConfigure() {
+  const BR = plug('BackgroundRunner'); if (!BR) return;
+  const on = !!(SYNC && DB && DB.settings.notifyChanges);
+  const details = on ? { on: true, url: SB_URL, key: SB_KEY, hh: SYNC.hh, secret: SYNC.secret, device: SYNC.device, rev: SYNC.rev } : { on: false };
+  try { await BR.dispatchEvent({ label: BG_LABEL, event: 'configure', details }); bgRevSent = on ? SYNC.rev : -1; } catch (e) {}
 }
 
 /* --- мгновенные оповещения через Supabase Realtime (Phoenix-протокол без библиотек) --- */
@@ -3192,7 +3245,11 @@ function syncStart() {
 setInterval(() => { if (SYNC && !document.hidden) { if (!ws) rtConnect(); syncNow(); } }, 20000);
 window.addEventListener('online', () => { if (SYNC) syncStart(); });
 window.addEventListener('offline', () => { if (SYNC) setSyncState('offline'); });
-document.addEventListener('visibilitychange', () => { if (SYNC && !document.hidden) { if (!ws) rtConnect(); syncNow(); } });
+function syncWake() { if (SYNC) { if (!ws) rtConnect(); syncNow(); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (SYNC) bgConfigure(); } else syncWake(); });
+window.addEventListener('focus', syncWake);
+window.addEventListener('pageshow', syncWake);
+if (plug('App')) { try { plug('App').addListener('resume', syncWake); plug('App').addListener('pause', () => { if (SYNC) bgConfigure(); }); } catch (e) {} }
 
 /* --- интерфейс «Совместный доступ» --- */
 function fmtCode(c) { c = String(c || ''); return c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c; }
