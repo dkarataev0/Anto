@@ -394,6 +394,16 @@ html[data-theme="dark"] .toast .tbar{background:#4338ca}
 /* смена темы — круговое раскрытие (View Transitions API) */
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-new(root){z-index:2}
+/* индикатор синхронизации */
+.sync-dot{display:inline-block;vertical-align:middle;width:10px;height:10px;border-radius:50%;margin:0 0 4px 8px;background:var(--text3);position:relative;padding:0;min-height:0}
+.sync-dot::before{content:"";position:absolute;inset:-17px}
+.sync-dot[data-s="ok"]{background:var(--ok)}
+.sync-dot[data-s="sync"]{background:var(--primary);animation:syncPulse 1s ease-in-out infinite}
+.sync-dot[data-s="offline"]{background:var(--text3)}
+.sync-dot[data-s="error"],.sync-dot[data-s="denied"]{background:var(--bad)}
+.sync-dot.big{width:14px;height:14px;margin:0 4px;flex:none}
+.sync-dot.big::before{display:none}
+@keyframes syncPulse{50%{opacity:.35;transform:scale(.8)}}
 @media (min-width:780px){
   .tiles{gap:var(--sp3)}
   .sheet{border-radius:var(--r-xl);bottom:var(--sp6)}
@@ -633,11 +643,14 @@ function testStorage() {
 let DB = null;
 let saveTimer = null;
 function save(now) {
-  if (!storageOK) return;
+  if (!storageOK) { if (typeof SYNC !== 'undefined' && SYNC) { clearTimeout(saveTimer); saveTimer = setTimeout(syncCollect, 150); } return; }
   clearTimeout(saveTimer);
   const doSave = () => {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); }
     catch (e) { toast('Не удалось сохранить: ' + (e && e.name === 'QuotaExceededError' ? 'хранилище переполнено (уберите фото)' : 'ошибка хранилища')); }
+    saveTimer = null;
+    if (SYNC) syncCollect();
+    if (NATIVE) scheduleNative();
   };
   if (now) doSave(); else saveTimer = setTimeout(doSave, 120);
 }
@@ -706,7 +719,8 @@ const IC = {
   repeat: '<path d="M4 11V9a3 3 0 0 1 3-3h12"/><path d="m16 3 3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H5"/><path d="m8 21-3-3 3-3"/>',
   spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
   sound: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
-  text: '<path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/>'
+  text: '<path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/>',
+  users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3.2 2.5-5.5 5.5-5.5s5.5 2.3 5.5 5.5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.9-.3 5 1.8 5 5"/>'
 };
 function icon(name, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[name] || '') + '</svg>'; }
 const CHECK_SVG = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
@@ -917,7 +931,63 @@ function legacyCopy(text) {
     document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
   } catch (e) { return false; }
 }
+
+/* ---------- Android-приложение (Capacitor): нативные файлы, «Поделиться», напоминания ---------- */
+const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+function plug(n) { return NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins[n] || null : null; }
+async function nativeSaveShare(name, text) {
+  const FS = plug('Filesystem'), SH = plug('Share');
+  if (!FS || !SH) throw new Error('no plugins');
+  const r = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+  try { await SH.share({ title: name, files: [r.uri], dialogTitle: 'Сохранить или отправить «' + name + '»' }); }
+  catch (e) { if (!/cancel/i.test(String(e && (e.message || e)))) throw e; }
+}
+let nativePerm = 'unknown';
+async function nativePermCheck() {
+  const LN = plug('LocalNotifications'); if (!LN) return;
+  try { const r = await LN.checkPermissions(); const was = nativePerm; nativePerm = r.display; if (was !== nativePerm && route() === 'settings' && !sheets.length) render(); } catch (e) {}
+}
+/* по одному уведомлению на день в 9:00 — сводка событий этого дня, на 30 дней вперёд */
+function upcomingByDay(days) {
+  const t = today(), end = addDays(t, days); const map = {};
+  const add = (d, text) => { if (!d || d > end) return; if (d < t) d = t; (map[d] = map[d] || []).push(text); };
+  DB.houses.forEach(h => {
+    h.tasks.forEach(x => { if (!x.done && x.due) add(x.due, '✅ ' + x.title); });
+    h.pays.forEach(x => { if (!x.paid && x.date) add(x.date, '💳 ' + x.name + ' — ' + money(x.sum)); });
+    h.plants.forEach(x => { if (x.last && x.every > 0) { let d = plantNext(x); if (d < t) d = t; for (let k = 0; k < 8 && d <= end; k++) { add(d, '💧 Полив: ' + x.name); d = addDays(d, x.every); } } });
+    h.filters.forEach(x => { if (x.last) add(filterNext(x), '🔧 Замена: ' + x.name); });
+    h.debts.forEach(x => { if (!x.paid && x.due) add(x.due, (x.dir === 'in' ? '💰 Вам вернёт ' : '💸 Вернуть ') + x.who); });
+  });
+  DB.bdays.forEach(b => add(bdayNext(b), '🎂 День рождения: ' + b.name));
+  DB.expiry.forEach(x => { if (x.date) add(x.date, '⏳ Истекает: ' + x.name); });
+  return map;
+}
+let nativeTimer = null;
+function scheduleNative() { if (!NATIVE) return; clearTimeout(nativeTimer); nativeTimer = setTimeout(doScheduleNative, 1500); }
+async function doScheduleNative() {
+  const LN = plug('LocalNotifications'); if (!LN || !DB) return;
+  try {
+    const perm = await LN.checkPermissions(); nativePerm = perm.display;
+    if (perm.display !== 'granted') return;
+    const pend = await LN.getPending();
+    const ours = (pend.notifications || []).filter(n => n.id >= 7000 && n.id < 7100).map(n => ({ id: n.id }));
+    if (ours.length) await LN.cancel({ notifications: ours });
+    const map = upcomingByDay(30); const now = Date.now(); const list = [];
+    Object.keys(map).sort().forEach(d => {
+      const at = parseISO(d); at.setHours(9, 0, 0, 0);
+      if (at.getTime() <= now + 60000) return;
+      const items = map[d];
+      list.push({ id: 7000 + list.length, title: 'Мой Home: ' + items.length + ' ' + plural(items.length, 'дело', 'дела', 'дел') + ' на ' + fmtDateShort(d),
+        body: items.slice(0, 5).join('\n') + (items.length > 5 ? '\n…и ещё ' + (items.length - 5) : ''), schedule: { at, allowWhileIdle: true } });
+    });
+    if (list.length) await LN.schedule({ notifications: list.slice(0, 60) });
+  } catch (e) {}
+}
 async function shareText(title, text) {
+  if (plug('Share')) {
+    try { await plug('Share').share({ title, text, dialogTitle: title }); return; }
+    catch (e) { if (/cancel/i.test(String(e && (e.message || e)))) return; }
+  }
   if (navigator.share) {
     try { await navigator.share({ title, text }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
@@ -926,6 +996,10 @@ async function shareText(title, text) {
   textSheet(title, text, 'Скопируйте текст вручную');
 }
 function downloadFile(name, text, mime) {
+  if (NATIVE) {
+    nativeSaveShare(name, text).catch(() => textSheet(name, text, 'Не удалось сохранить файл. Скопируйте содержимое и сохраните его как «' + name + '».'));
+    return true;
+  }
   try {
     const blob = new Blob([text], { type: mime || 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -1011,7 +1085,9 @@ function ensureMonthly() {
       const key = m.id + '@' + mk;
       if (h.genKeys.includes(key)) return;
       h.genKeys.push(key);
-      h.pays.push({ id: uid(), name: m.name, sum: m.sum, date: mk + '-' + pad2(m.day), paid: false, auto: m.id });
+      const pid = 'auto-' + m.id + '-' + mk;
+      if (h.pays.some(p => p.id === pid)) return;
+      h.pays.push({ id: pid, name: m.name, sum: m.sum, date: mk + '-' + pad2(m.day), paid: false, auto: m.id });
       changed = true;
     });
     if (h.genKeys.length > 600) h.genKeys = h.genKeys.slice(-600);
@@ -1047,7 +1123,7 @@ function go(r, opts) {
   if (opts.focus) setTimeout(() => flashItem(opts.focus), 60);
 }
 function flashItem(id) {
-  const el = document.getElementById('it-' + id);
+  const el = document.getElementById('it-' + id) || document.getElementById(id);
   if (!el) return;
   el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   const row = el.querySelector('.row') || el;
@@ -1075,7 +1151,8 @@ function renderTop(changed) {
   const urgent = evs.some(e => e.lvl === 'bad' || e.lvl === 'warn');
   const dark = effectiveTheme() === 'dark';
   $('#top').innerHTML =
-    '<div class="ttl"><h1' + (changed ? ' class="fx-title"' : '') + '>' + esc(r === 'today' ? 'Мой Home' : SECTIONS[r].title) + '</h1>' +
+    '<div class="ttl"><h1' + (changed ? ' class="fx-title"' : '') + ' style="display:inline">' + esc(r === 'today' ? 'Мой Home' : SECTIONS[r].title) + '</h1>' +
+    (SYNC ? '<button class="sync-dot" data-s="' + syncState + '" data-act="go" data-r="settings" data-focus="syncBox" aria-label="' + esc(syncLabel()) + '"></button>' : '') +
     (multi ? '<button class="house-sw" data-act="houseSwitch" aria-label="Сменить дом">' + icon('house', 'sm') + esc(H().name) + icon('chev', 'sm') + '</button>' : '') + '</div>' +
     '<button class="iconbtn" data-act="search" aria-label="Поиск">' + icon('search') + '</button>' +
     '<button class="iconbtn' + (urgent && !FX.bellRung && motionOK() ? ' fx-ring' : '') + '" data-act="bell" aria-label="События' + (urgent ? ': есть срочные' : '') + '">' + icon('bell') + (urgent ? '<span class="dot"></span>' : '') + '</button>' +
@@ -2344,9 +2421,11 @@ function setRow(ic, label, sub, act, data, danger) {
 }
 VIEWS.settings = () => {
   const st = DB.settings;
-  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
-  const permText = { granted: 'Разрешены', denied: 'Запрещены в браузере — разрешите в настройках сайта', default: 'Не запрошены', unsupported: 'Не поддерживаются этим браузером' }[perm];
-  let s = secH('Внешний вид');
+  if (NATIVE) nativePermCheck();
+  const perm = NATIVE ? ({ granted: 'granted', denied: 'denied' }[nativePerm] || 'default') : ('Notification' in window ? Notification.permission : 'unsupported');
+  const permText = { granted: 'Разрешены', denied: NATIVE ? 'Запрещены — разрешите в настройках Android для «Мой Home»' : 'Запрещены в браузере — разрешите в настройках сайта', default: 'Не запрошены', unsupported: 'Не поддерживаются этим браузером' }[perm];
+  let s = secH('Совместный доступ') + syncBoxHTML();
+  s += secH('Внешний вид');
   s += '<div class="card"><div class="seg" role="tablist" style="margin-bottom:4px">' + [['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Системная']].map(([k, t]) => '<button role="tab" aria-selected="' + (st.theme === k) + '" data-act="setTheme" data-v="' + k + '">' + t + '</button>').join('') + '</div></div>';
   s += '<div class="list">' + swRow('Крупный шрифт', 'Увеличенный текст во всём приложении', st.big, 'setBig') + '</div>';
   const nav = navKeys();
@@ -2360,7 +2439,7 @@ VIEWS.settings = () => {
   s += secH('Разделы в «Ещё»');
   s += '<div class="list">' + hideable().map(k => swRow(SECTIONS[k].title, '', !st.hidden.includes(k), 'setSection', attrs({ k }))).join('') + '</div>';
   s += secH('Уведомления');
-  s += '<div class="list"><div class="row"><div class="main"><div class="t">Системные уведомления</div><div class="s">' + esc(permText) + '. Раз в день, пока вкладка открыта или приложение установлено.</div></div></div>' +
+  s += '<div class="list"><div class="row"><div class="main"><div class="t">Системные уведомления</div><div class="s">' + esc(permText) + (NATIVE ? '. Напоминание в 9:00 в дни событий — даже когда приложение закрыто.' : '. Раз в день, пока вкладка открыта или приложение установлено.') + '</div></div></div>' +
     (perm === 'default' ? setRow('bell', 'Разрешить уведомления', '', 'notifAsk') : '') +
     setRow('bell', 'Проверить', 'Показать уведомление и проиграть сигнал', 'notifTest') +
     swRow('Звуковой сигнал', 'Короткий сигнал при срочных событиях', st.sound, 'setSound') + '</div>';
@@ -2387,6 +2466,10 @@ ACT.setBig = () => { DB.settings.big = !DB.settings.big; save(); render(); };
 ACT.setSound = () => { DB.settings.sound = !DB.settings.sound; save(); render(); if (DB.settings.sound) beep(); };
 ACT.setSection = el => { const k = el.dataset.k; const hd = DB.settings.hidden; const i = hd.indexOf(k); if (i >= 0) hd.splice(i, 1); else hd.push(k); save(); render(); };
 ACT.notifAsk = async () => {
+  if (plug('LocalNotifications')) {
+    try { const r = await plug('LocalNotifications').requestPermissions(); nativePerm = r.display; toast(r.display === 'granted' ? 'Уведомления разрешены' : 'Уведомления не разрешены'); scheduleNative(); } catch (e) { toast('Не удалось запросить разрешение'); }
+    render(); return;
+  }
   if (!('Notification' in window)) { infoDlg('Уведомления', 'Этот браузер не поддерживает уведомления.'); return; }
   try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Уведомления разрешены' : 'Уведомления не разрешены'); } catch (e) { toast('Не удалось запросить разрешение'); }
   render();
@@ -2395,6 +2478,15 @@ ACT.notifTest = () => {
   beep(true);
   const ev = computeEvents();
   const body = ev.length ? summaryText(ev) : 'Срочных событий нет. Уведомления работают!';
+  const LN = plug('LocalNotifications');
+  if (LN) {
+    LN.requestPermissions().then(r => {
+      nativePerm = r.display;
+      if (r.display !== 'granted') { infoDlg('Проверка', 'Уведомления не разрешены — показываю здесь:\n\n' + body); return; }
+      return LN.schedule({ notifications: [{ id: 7999, title: 'Мой Home — проверка', body, schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true } }] }).then(() => { toast('Уведомление придёт через 3 секунды'); scheduleNative(); });
+    }).catch(() => toast('Не удалось показать уведомление'));
+    return;
+  }
   if ('Notification' in window && Notification.permission === 'granted') { if (!showNotification('Мой Home — проверка', body)) toast('Браузер не показал уведомление'); }
   else infoDlg('Проверка', 'Уведомления не разрешены — показываю здесь:\n\n' + body);
 };
@@ -2423,8 +2515,9 @@ ACT.restore = importBackup;
 ACT.ics = exportICS;
 ACT.about = aboutSheet;
 ACT.wipe = async () => {
-  if (!(await confirmDlg('Стереть все данные?', 'Все дома, задачи, заметки, фото и настройки будут удалены. Рекомендуем сначала сделать резервную копию.', 'Продолжить', true))) return;
+  if (!(await confirmDlg('Стереть все данные?', 'Все дома, задачи, заметки, фото и настройки будут удалены с этого телефона. Рекомендуем сначала сделать резервную копию.' + (SYNC ? '\n\nТелефон будет отключён от семьи; у второго участника записи останутся.' : ''), 'Продолжить', true))) return;
   if (!(await confirmDlg('Точно стереть?', 'Это действие нельзя отменить.', 'Стереть всё', true))) return;
+  if (SYNC) { rtClose(); SYNC = null; saveSync(); }
   try { localStorage.removeItem(STORE_KEY); } catch (e) {}
   DB = null; closeAllSheets(); onboarding();
 };
@@ -2456,7 +2549,7 @@ async function doRestore(text, close) {
   if (!parsed || typeof parsed !== 'object') { toast('Неверный формат копии'); return; }
   const m = migrate(parsed);
   const cnt = m.houses.length + ' ' + plural(m.houses.length, 'дом', 'дома', 'домов') + ', заметок: ' + m.notes.length;
-  if (!(await confirmDlg('Заменить текущие данные?', 'В копии: ' + cnt + '.', 'Восстановить', true))) return;
+  if (!(await confirmDlg('Заменить текущие данные?', 'В копии: ' + cnt + '.' + (SYNC ? '\n\nИзменения уйдут и на телефон второго участника.' : ''), 'Восстановить', true))) return;
   const old = DB; DB = m; save(true); close(true); render(true);
   toast('Данные восстановлены', () => { DB = old; save(true); render(true); }, 6000);
 }
@@ -2465,7 +2558,7 @@ function aboutSheet() {
     title: 'О приложении',
     body: '<div style="text-align:center;padding:8px 0 16px"><div class="pin-logo" style="margin:0 auto 12px">' + icon('home') + '</div><div style="font-size:var(--fs-xl);font-weight:800">Мой Home</div><div class="muted small">Версия ' + APP_VER + ' · формат данных v' + VERSION + '</div></div>' +
       '<p>Домашний органайзер: покупки, задачи, коммуналка, дом, долги, растения, заметки, дни рождения, цели и сроки продуктов.</p>' +
-      '<p class="small muted">Всё работает офлайн, данные хранятся только в этом браузере (localStorage) и никуда не отправляются. Регулярно делайте резервную копию: при очистке данных браузера записи пропадут.</p>' +
+      '<p class="small muted">Всё работает офлайн. Данные хранятся на этом устройстве; на сервер они уходят, только если включён «Совместный доступ». Регулярно делайте резервную копию: при очистке данных браузера записи пропадут.</p>' +
       '<p class="small muted">' + esc(PIN_NOTE) + '</p>' +
       '<p class="small muted">Быстрая запись: «молоко 2, хлеб» — покупки; «заплатить интернет до 10» — срочная задача; «фильтр вода, под раковиной, каждые 3 мес» — фильтр. Свайп строки влево — удалить.</p>'
   });
@@ -2602,6 +2695,7 @@ function showNotification(title, body) {
 }
 function checkNotify() {
   if (!DB || isLocked()) return;
+  if (NATIVE) { scheduleNative(); if (DB.settings.sound && DB.settings.beepDay !== today() && computeEvents().some(e => e.lvl === 'bad' || e.lvl === 'warn')) { DB.settings.beepDay = today(); save(); beep(); } return; }
   const ev = computeEvents(); const urgent = ev.filter(e => e.lvl !== 'info');
   if (!urgent.length) return;
   const t = today();
@@ -2708,7 +2802,7 @@ function showLock() {
   });
   lk.querySelector('[data-forgot]').onclick = async () => {
     if (await confirmDlg('Забыли ПИН?', 'ПИН нельзя восстановить. Можно стереть все данные и начать заново (если есть резервная копия — потом восстановите её).', 'Стереть данные', true)) {
-      if (await confirmDlg('Точно стереть всё?', 'Действие необратимо.', 'Стереть', true)) { try { localStorage.removeItem(STORE_KEY); } catch (e) {} hideLock(); DB = null; onboarding(); }
+      if (await confirmDlg('Точно стереть всё?', 'Действие необратимо.', 'Стереть', true)) { if (SYNC) { rtClose(); SYNC = null; saveSync(); } try { localStorage.removeItem(STORE_KEY); } catch (e) {} hideLock(); DB = null; onboarding(); }
     }
   };
 }
@@ -2874,6 +2968,348 @@ function setupManifest() {
   } catch (e) {}
 }
 
+
+/* =====================================================================
+   Совместный доступ: синхронизация между устройствами (Supabase)
+   Каждая запись (покупка, задача, заметка…) — отдельная строка на сервере.
+   Конфликты решаются по записи: побеждает более позднее изменение.
+   Работает офлайн: изменения копятся в очереди и уходят при появлении сети.
+   Тема, ПИН, нижняя панель и текущий дом — личные для каждого устройства.
+   ===================================================================== */
+const SB_URL = 'https://ftcjfjfszitmylmschxq.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ0Y2pmamZzeml0bXlsbXNjaHhxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMwNjIyOTMsImV4cCI6MjEwODYzODI5M30.ri_XX3tqCPLLjMqcH3hQfmlSDGI2uRaBTxWRhqEaswk';
+const SYNC_STORE = 'myhome.sync';
+const G_COLS = ['notes', 'bdays', 'goals', 'expiry', 'archive'];
+let SYNC = null;
+let syncState = 'off';
+let syncBusy = false, syncAgain = false, pushTimer = null;
+
+function hashStr(s) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
+}
+/* JSON с отсортированными ключами: порядок полей (jsonb его меняет) не влияет на хеш */
+function stableStr(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+  if (Array.isArray(v)) return '[' + v.map(stableStr).join(',') + ']';
+  return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stableStr(v[k])).join(',') + '}';
+}
+function loadSync() {
+  try { const s = localStorage.getItem(SYNC_STORE); SYNC = s ? JSON.parse(s) : null; } catch (e) { SYNC = null; }
+  if (SYNC && (!SYNC.hh || !SYNC.secret)) SYNC = null;
+  if (SYNC) { SYNC.base = obj(SYNC.base); SYNC.pending = obj(SYNC.pending); SYNC.rev = +SYNC.rev || 0; SYNC.device = SYNC.device || uid(); }
+}
+function saveSync() {
+  try { if (SYNC) localStorage.setItem(SYNC_STORE, JSON.stringify(SYNC)); else localStorage.removeItem(SYNC_STORE); } catch (e) {}
+}
+/* общие данные → плоский набор записей «ключ → объект» */
+function flatten(D) {
+  const out = {};
+  D.houses.forEach((h, i) => {
+    out['house:' + h.id] = { id: h.id, name: h.name, address: h.address, genKeys: h.genKeys, order: i };
+    HOUSE_COLS.forEach(c => h[c].forEach(x => { out['h:' + h.id + ':' + c + ':' + x.id] = x; }));
+  });
+  G_COLS.forEach(c => D[c].forEach(x => { out['g:' + c + ':' + x.id] = x; }));
+  out['g:templates'] = { list: D.templates };
+  out['g:budget'] = D.budget;
+  out['g:freq'] = D.freq;
+  return out;
+}
+/* найти изменения с прошлой синхронизации и поставить их в очередь */
+function syncCollect() {
+  if (!SYNC || !DB) return;
+  const flat = flatten(DB); const now = Date.now(); let n = 0;
+  for (const k in flat) {
+    const hs = hashStr(stableStr(flat[k]));
+    if (SYNC.base[k] !== hs) { SYNC.base[k] = hs; SYNC.pending[k] = { key: k, data: flat[k], deleted: false, ts: now }; n++; }
+  }
+  for (const k in SYNC.base) {
+    if (!(k in flat)) { delete SYNC.base[k]; SYNC.pending[k] = { key: k, data: null, deleted: true, ts: now }; n++; }
+  }
+  if (n) { saveSync(); schedulePush(); }
+}
+function upsertIn(a, id, data, front) {
+  const i = a.findIndex(x => String(x.id) === id);
+  if (data === null) { if (i >= 0) a.splice(i, 1); return; }
+  const v = Object.assign({}, data, { id });
+  if (i >= 0) a[i] = v; else if (front) a.unshift(v); else a.push(v);
+}
+/* применить одну запись с сервера к локальным данным */
+function setRecord(key, data) {
+  const parts = key.split(':');
+  if (parts[0] === 'house') {
+    const id = parts.slice(1).join(':'); let h = houseById(id);
+    if (data === null) {
+      if (h && DB.houses.length > 1) { DB.houses.splice(DB.houses.indexOf(h), 1); if (DB.cur === id) DB.cur = DB.houses[0].id; }
+      return;
+    }
+    if (!h) { h = newHouse(data.name); h.id = id; DB.houses.push(h); }
+    h.name = String(data.name || 'Дом'); h.address = String(data.address || ''); h.genKeys = arr(data.genKeys);
+    return;
+  }
+  if (parts[0] === 'h') {
+    const hid = parts[1], coll = parts[2], id = parts.slice(3).join(':');
+    if (!HOUSE_COLS.includes(coll) || !id) return;
+    let h = houseById(hid);
+    if (!h) { if (data === null) return; h = newHouse('Дом'); h.id = hid; DB.houses.push(h); }
+    upsertIn(h[coll], id, data, coll === 'shop');
+    return;
+  }
+  if (parts[0] === 'g') {
+    const coll = parts[1];
+    if (parts.length === 2) {
+      if (data === null) return;
+      if (coll === 'templates') DB.templates = arr(data.list).map(String);
+      else if (coll === 'budget') DB.budget = Object.assign({}, DB.budget, obj(data));
+      else if (coll === 'freq') DB.freq = obj(data);
+      return;
+    }
+    if (!G_COLS.includes(coll)) return;
+    upsertIn(DB[coll], parts.slice(2).join(':'), data, coll === 'archive');
+  }
+}
+function applyRemote(rows) {
+  const touched = [];
+  rows.forEach(r => {
+    if (!r || !r.key || r.device === SYNC.device) return;
+    const p = SYNC.pending[r.key];
+    if (p && p.ts > r.ts) return;                 /* локальная правка новее — она уйдёт на сервер */
+    if (p) delete SYNC.pending[r.key];
+    setRecord(r.key, r.deleted ? null : r.data);
+    touched.push(r.key);
+  });
+  if (!touched.length) return 0;
+  const hadHouses = DB.houses.length;
+  DB = migrate(DB);
+  if (!hadHouses && DB.houses.length) DB.cur = DB.houses[0].id;
+  const flat = flatten(DB);
+  touched.forEach(k => { if (k in flat) SYNC.base[k] = hashStr(stableStr(flat[k])); else delete SYNC.base[k]; });
+  return touched.length;
+}
+async function rpc(fn, args) {
+  const headers = { apikey: SB_KEY, 'Content-Type': 'application/json' };
+  if (SB_KEY.split('.').length === 3) headers.Authorization = 'Bearer ' + SB_KEY;
+  let r;
+  try { r = await fetch(SB_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers, body: JSON.stringify(args), cache: 'no-store' }); }
+  catch (e) { const er = new Error('Нет соединения с сервером'); er.net = true; throw er; }
+  const t = await r.text(); let j = null;
+  try { j = t ? JSON.parse(t) : null; } catch (e) {}
+  if (!r.ok) { const er = new Error((j && (j.message || j.hint)) || ('Ошибка сервера ' + r.status)); er.status = r.status; er.code = j && j.code; throw er; }
+  return j;
+}
+function setSyncState(s) {
+  syncState = s;
+  const d = document.querySelector('.sync-dot'); if (d) { d.dataset.s = s; d.setAttribute('aria-label', syncLabel()); }
+  if (route() === 'settings' && !sheets.length) { const box = document.getElementById('syncBox'); if (box) box.outerHTML = syncBoxHTML(); }
+}
+function syncLabel() {
+  if (!SYNC) return 'Совместный доступ выключен';
+  const pend = Object.keys(SYNC.pending).length;
+  return ({ ok: 'Синхронизировано' + (SYNC.last ? ' в ' + new Date(SYNC.last).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''),
+    sync: 'Синхронизация…', offline: 'Нет сети' + (pend ? ' — изменений в очереди: ' + pend : ''),
+    error: 'Ошибка синхронизации' + (SYNC.err ? ': ' + SYNC.err : ''), denied: 'Семья не найдена — подключитесь заново', off: 'Ожидание…' })[syncState] || '';
+}
+function schedulePush(ms) { if (!SYNC) return; clearTimeout(pushTimer); pushTimer = setTimeout(syncNow, ms == null ? 700 : ms); }
+async function syncNow(opts) {
+  opts = opts || {};
+  if (!SYNC) return;
+  if (syncBusy) { syncAgain = true; return; }
+  if (navigator.onLine === false) { setSyncState('offline'); return; }
+  syncBusy = true; setSyncState('sync');
+  let applied = 0;
+  try {
+    /* 1. отправить свои изменения пачками до ~700 КБ */
+    let items = Object.values(SYNC.pending);
+    while (items.length) {
+      const chunk = []; let size = 0;
+      while (items.length && (chunk.length === 0 || (size < 700000 && chunk.length < 300))) { const it = items.shift(); size += JSON.stringify(it).length; chunk.push(it); }
+      await rpc('myhome_push', { p_hh: SYNC.hh, p_secret: SYNC.secret, p_device: SYNC.device, p_items: chunk });
+      chunk.forEach(it => { const cur = SYNC.pending[it.key]; if (cur && cur.ts === it.ts) delete SYNC.pending[it.key]; });
+      saveSync();
+    }
+    /* 2. забрать чужие изменения */
+    for (let guard = 0; guard < 200; guard++) {
+      const res = await rpc('myhome_pull', { p_hh: SYNC.hh, p_secret: SYNC.secret, p_since: SYNC.rev });
+      const rows = arr(res && res.items);
+      applied += applyRemote(rows);
+      SYNC.rev = Math.max(SYNC.rev, +(res && res.rev) || 0);
+      saveSync();
+      if (rows.length < 1000) break;
+    }
+    SYNC.last = Date.now(); SYNC.err = '';
+    setSyncState('ok');
+  } catch (e) {
+    SYNC.err = e.message;
+    if (e.net) setSyncState('offline');
+    else if (e.status === 403 || e.code === '28000') setSyncState('denied');
+    else setSyncState('error');
+  } finally {
+    syncBusy = false; saveSync();
+  }
+  if (applied) {
+    save(); render();
+    if (!opts.quiet) toast('Обновлено с другого устройства: ' + applied + ' ' + plural(applied, 'изменение', 'изменения', 'изменений'));
+  }
+  if (syncAgain || (syncState === 'ok' && Object.keys(SYNC.pending).length)) { syncAgain = false; schedulePush(400); }
+}
+
+/* --- мгновенные оповещения через Supabase Realtime (Phoenix-протокол без библиотек) --- */
+let ws = null, wsHb = null, wsRef = 0, wsRetry = 0, wsTimer = null;
+function rtConnect() {
+  if (!SYNC || !SYNC.topic || ws || typeof WebSocket === 'undefined') return;
+  try { ws = new WebSocket(SB_URL.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB_KEY) + '&vsn=1.0.0'); }
+  catch (e) { ws = null; return; }
+  const sock = ws;
+  const send = o => { try { if (sock.readyState === 1) sock.send(JSON.stringify(o)); } catch (e) {} };
+  sock.onopen = () => {
+    wsRetry = 0;
+    send({ topic: 'realtime:' + SYNC.topic, event: 'phx_join', payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, private: false } }, ref: String(++wsRef), join_ref: '1' });
+    clearInterval(wsHb);
+    wsHb = setInterval(() => send({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++wsRef) }), 25000);
+  };
+  sock.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (er) { return; }
+    if (m && m.event === 'broadcast' && m.payload && m.payload.event === 'changed') {
+      const d = m.payload.payload || {};
+      if (d.device !== (SYNC && SYNC.device)) schedulePush(120);
+    }
+  };
+  sock.onclose = () => {
+    clearInterval(wsHb); if (ws === sock) ws = null;
+    if (SYNC) { clearTimeout(wsTimer); wsTimer = setTimeout(rtConnect, Math.min(30000, 1000 * Math.pow(2, wsRetry++))); }
+  };
+  sock.onerror = () => { try { sock.close(); } catch (er) {} };
+}
+function rtClose() { clearTimeout(wsTimer); clearInterval(wsHb); if (ws) { const s = ws; ws = null; s.onclose = null; try { s.close(); } catch (e) {} } }
+function syncStart() {
+  if (!SYNC) return;
+  rtConnect();
+  syncNow({ quiet: true });
+}
+setInterval(() => { if (SYNC && !document.hidden) { if (!ws) rtConnect(); syncNow(); } }, 20000);
+window.addEventListener('online', () => { if (SYNC) syncStart(); });
+window.addEventListener('offline', () => { if (SYNC) setSyncState('offline'); });
+document.addEventListener('visibilitychange', () => { if (SYNC && !document.hidden) { if (!ws) rtConnect(); syncNow(); } });
+
+/* --- интерфейс «Совместный доступ» --- */
+function fmtCode(c) { c = String(c || ''); return c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c; }
+function syncBoxHTML() {
+  if (!SYNC) {
+    return '<div id="syncBox"><div class="card"><div class="row" style="padding:0;min-height:0;background:none"><span class="gi tc-pri" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none">' + icon('users') + '</span>' +
+      '<div class="main"><div class="t">Пользуйтесь вдвоём</div><div class="s">Покупки, задачи и всё остальное обновляются на обоих телефонах. Нужен интернет; без него приложение работает как обычно.</div></div></div>' +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn pri" data-act="syncCreate">' + icon('plus', 'sm') + 'Создать семью</button><button class="btn soft" data-act="syncJoin">У меня есть код</button></div></div></div>';
+  }
+  const pend = Object.keys(SYNC.pending).length;
+  return '<div id="syncBox"><div class="list">' +
+    '<div class="row"><span class="sync-dot big" data-s="' + syncState + '"></span><div class="main"><div class="t">' + esc(syncLabel()) + '</div><div class="s">' + (pend ? 'Не отправлено изменений: ' + pend : 'Все изменения отправлены') + '</div></div>' +
+    '<button class="btn sm soft" data-act="syncNowBtn">' + icon('repeat', 'sm') + 'Обновить</button></div>' +
+    '<div class="row"><div class="main"><div class="s">Код приглашения — введите его на втором телефоне</div><div class="t num" style="font-size:var(--fs-2xl);letter-spacing:.12em;font-family:ui-monospace,Menlo,Consolas,monospace">' + esc(fmtCode(SYNC.code)) + '</div></div>' +
+    '<button class="btn sm" data-act="syncShare">' + icon('share', 'sm') + 'Отправить</button></div>' +
+    '<div class="row tap" data-act="syncNewCode" role="button" tabindex="0">' + icon('key', 'sm') + '<div class="main"><div class="t">Сменить код</div><div class="s">Старый код перестанет работать для новых подключений</div></div>' + icon('right', 'sm') + '</div>' +
+    '<div class="row tap" data-act="syncLeave" role="button" tabindex="0" style="color:var(--bad)">' + icon('x', 'sm') + '<div class="main"><div class="t">Отключить это устройство</div><div class="s">Записи останутся на этом телефоне, но перестанут обновляться</div></div>' + icon('right', 'sm') + '</div>' +
+    '<div class="row"><div class="main"><div class="s">' + icon('info', 'sm') + 'Тема, ПИН и нижняя панель у каждого свои. Код даёт доступ к данным семьи — делитесь им только с близкими. Данные хранятся на сервере Supabase без шифрования.</div></div></div>' +
+    '</div></div>';
+}
+function hasLocalData() {
+  const f = flatten(DB);
+  return Object.keys(f).some(k => k.startsWith('h:') || (k.startsWith('g:') && k.split(':').length > 2));
+}
+function startSync(info) {
+  SYNC = { hh: info.hh, secret: info.secret, code: info.code, topic: info.topic, rev: 0, device: uid(), base: {}, pending: {}, last: 0, err: '' };
+  saveSync();
+}
+ACT.syncCreate = async () => {
+  if (!(await confirmDlg('Создать семью?', 'Ваши записи будут отправлены на сервер, и вы получите код для второго телефона.', 'Создать'))) return;
+  try {
+    toast('Создаю семью…');
+    const info = await rpc('myhome_create', {});
+    startSync(info);
+    syncCollect();           /* всё текущее — в очередь на отправку */
+    render(); rtConnect();
+    await syncNow({ quiet: true });
+    showCode();
+  } catch (e) { infoDlg('Не получилось', (e.net ? 'Нет соединения с интернетом.' : e.message)); }
+};
+function showCode() {
+  openSheet({
+    title: 'Код для второго телефона',
+    body: '<p class="hint">На втором телефоне откройте «Мой Home» → Настройки → «У меня есть код» и введите:</p>' +
+      '<div style="text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:36px;font-weight:800;letter-spacing:.14em;padding:16px 0;user-select:all;-webkit-user-select:all" class="num">' + esc(fmtCode(SYNC.code)) + '</div>',
+    foot: '<button class="btn" data-copy>' + icon('copy', 'sm') + 'Копировать</button><button class="btn pri" data-share>' + icon('share', 'sm') + 'Отправить</button>',
+    onOpen(sh) {
+      sh.querySelector('[data-copy]').onclick = () => copyText(fmtCode(SYNC.code)).then(ok => toast(ok ? 'Код скопирован' : 'Скопируйте вручную'));
+      sh.querySelector('[data-share]').onclick = () => ACT.syncShare();
+    }
+  });
+}
+ACT.syncShare = () => { if (SYNC) shareText('Мой Home', 'Присоединяйся к нашему дому в «Мой Home»: Настройки → «У меня есть код» → ' + fmtCode(SYNC.code)); };
+ACT.syncNowBtn = () => { rtConnect(); syncNow(); };
+ACT.syncJoin = () => formSheet({
+  title: 'Присоединиться к семье',
+  okText: 'Подключиться',
+  fields: [
+    { k: 'code', label: 'Код приглашения', autofocus: true, placeholder: 'ABCD-2345', required: true },
+    { type: 'hint', label: 'Код показан на первом телефоне в Настройках → «Совместный доступ».' }
+  ],
+  validate: v => v.code.replace(/[^A-Za-z0-9]/g, '').length !== 8 ? ['code', 'Код состоит из 8 символов'] : null,
+  onSubmit(v) { joinFamily(v.code); }
+});
+async function joinFamily(code) {
+  let info;
+  try { info = await rpc('myhome_join', { p_code: code }); }
+  catch (e) { infoDlg('Не получилось', e.net ? 'Нет соединения с интернетом.' : e.message); return; }
+  if (!info || !info.hh) { infoDlg('Код не найден', 'Проверьте код на первом телефоне. Буквы I и O в кодах не используются.'); return; }
+  let mode = 'replace';
+  if (hasLocalData()) {
+    mode = await new Promise(res => menuSheet('На этом телефоне уже есть записи', [
+      { label: 'Заменить данными семьи', sub: 'Рекомендуется. Записи этого телефона будут удалены', icon: 'download', fn: () => res('replace') },
+      { label: 'Объединить', sub: 'Записи этого телефона добавятся к общим', icon: 'move', fn: () => res('merge') },
+      { label: 'Отмена', icon: 'x', fn: () => res('') }
+    ]));
+    if (!mode) return;
+  }
+  startSync(info);
+  if (mode === 'replace') {
+    try {
+      const rows = [];
+      for (let g = 0; g < 200; g++) {
+        const res = await rpc('myhome_pull', { p_hh: SYNC.hh, p_secret: SYNC.secret, p_since: SYNC.rev });
+        const part = arr(res && res.items); rows.push(...part);
+        SYNC.rev = Math.max(SYNC.rev, +(res && res.rev) || 0);
+        if (part.length < 1000) break;
+      }
+      const keep = { settings: DB.settings, ui: DB.ui };
+      const fresh = defaultData(); fresh.houses = []; fresh.templates = []; fresh.settings = keep.settings; fresh.ui = keep.ui;
+      DB = fresh;
+      rows.forEach(r => { if (r && r.key) setRecord(r.key, r.deleted ? null : r.data); });
+      DB = migrate(DB);
+      if (!rows.some(r => r.key === 'g:templates')) DB.templates = DEFAULT_TEMPLATES.slice();
+      const flat = flatten(DB); SYNC.base = {};
+      rows.forEach(r => { if (r && r.key && r.key in flat) SYNC.base[r.key] = hashStr(stableStr(flat[r.key])); });
+      saveSync(); save(true);
+      syncCollect();
+    } catch (e) { SYNC = null; saveSync(); infoDlg('Не получилось', e.message); return; }
+  } else {
+    syncCollect();
+  }
+  render(true); rtConnect();
+  await syncNow({ quiet: true });
+  toast('Подключено! Изменения теперь видны на обоих телефонах');
+}
+ACT.syncNewCode = async () => {
+  if (!(await confirmDlg('Сменить код?', 'Уже подключённые телефоны продолжат работать. Для новых подключений понадобится новый код.', 'Сменить'))) return;
+  try { const c = await rpc('myhome_new_code', { p_hh: SYNC.hh, p_secret: SYNC.secret }); SYNC.code = c; saveSync(); render(); showCode(); }
+  catch (e) { infoDlg('Не получилось', e.message); }
+};
+ACT.syncLeave = async () => {
+  const pend = Object.keys(SYNC.pending).length;
+  if (!(await confirmDlg('Отключить это устройство?', (pend ? 'Есть неотправленные изменения (' + pend + ') — они не попадут на другой телефон.\n\n' : '') + 'Записи останутся здесь, но перестанут обновляться. Подключиться снова можно по коду.', 'Отключить', true))) return;
+  rtClose(); SYNC = null; saveSync(); setSyncState('off'); render(); toast('Устройство отключено от семьи');
+};
+
 /* ---------- API для обёртки ---------- */
 window.MH = {
   DATA: () => clone(DB),
@@ -2883,7 +3319,8 @@ window.MH = {
     DB = migrate(clone(d)); save(true); closeAllSheets(); render(true); return true;
   },
   EVENTS: () => computeEvents().map(e => ({ kind: e.kind, level: e.lvl, text: e.text, sub: e.sub, date: e.date === '9999-12-31' ? '' : e.date, section: e.r, houseId: e.hid || '', id: e.id })),
-  ICS: () => buildICS()
+  ICS: () => buildICS(),
+  SYNC: () => SYNC ? { connected: true, code: SYNC.code, state: syncState, pending: Object.keys(SYNC.pending).length, last: SYNC.last || 0 } : { connected: false }
 };
 
 /* ---------- запуск ---------- */
@@ -2892,6 +3329,7 @@ function init() {
   if (!storageOK) $('#banner').classList.add('show');
   setupManifest();
   const raw = loadStored();
+  loadSync();
   lastDay = today();
   if (raw) {
     DB = migrate(raw); save(true);
@@ -2901,6 +3339,7 @@ function init() {
   setInterval(checkNotify, 30 * 60 * 1000);
   setInterval(() => { if (DB && lastDay !== today()) { lastDay = today(); render(); } }, 60 * 1000);
   setTimeout(checkNotify, 1500);
+  if (SYNC && DB) syncStart();
 }
 init();
 </script>

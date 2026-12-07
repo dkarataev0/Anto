@@ -1,0 +1,14 @@
+{
+  "appId": "ru.myhome.organizer",
+  "appName": "Мой Home",
+  "webDir": "www",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force",
+    "backgroundColor": "#f4f5f9"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#4f46e5"
+    }
+  }
+}
