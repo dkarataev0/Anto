@@ -221,7 +221,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* ----- chart ----- */
 .chart{display:flex;align-items:flex-end;gap:var(--sp2);height:120px;padding-top:var(--sp4)}
 .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
-.chart .b{width:100%;max-width:36px;background:var(--primary);border-radius:8px 8px 4px 4px;min-height:3px;transform-origin:bottom;animation:grow 400ms var(--ease) both}
+.chart .b{width:100%;max-width:36px;background:var(--primary);border-radius:8px 8px 4px 4px;min-height:3px;transform-origin:bottom;transition:height 450ms var(--ease)}
 .chart .b.z{background:var(--surface3)}
 .chart .cv{font-size:10px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .chart .cl{font-size:var(--fs-xs);color:var(--text3)}
@@ -298,6 +298,102 @@ html[data-theme="dark"] .toast button{color:#4338ca}
 .search-res .row{min-height:52px}
 .hl{background:var(--warn-soft);color:inherit;border-radius:3px;padding:0 1px}
 
+
+/* ===== анимации ===== */
+main#view.enter[data-dir="r"] > *{animation-name:inR}
+main#view.enter[data-dir="l"] > *{animation-name:inL}
+@keyframes inR{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes inL{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+main#view.enter-tab > *:not(.seg){animation:rise 240ms var(--ease) both}
+main#view.enter-tab > *:nth-child(3){animation-delay:30ms}
+main#view.enter-tab > *:nth-child(n+4){animation-delay:60ms}
+main#view.enter-tab .seg button[aria-selected="true"]{animation:segIn 240ms var(--ease)}
+@keyframes segIn{from{transform:scale(.9);opacity:.4}to{transform:none;opacity:1}}
+main#view.enter .tiles .tile{animation:pop-in 320ms var(--ease) both}
+main#view.enter .tiles .tile:nth-child(2){animation-delay:60ms}
+main#view.enter .tiles .tile:nth-child(3){animation-delay:120ms}
+@keyframes pop-in{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+main#view.enter .chart .b,main#view.enter-tab .chart .b{animation:grow 480ms var(--ease) both}
+.chart .col:nth-child(2) .b{animation-delay:40ms}.chart .col:nth-child(3) .b{animation-delay:80ms}
+.chart .col:nth-child(4) .b{animation-delay:120ms}.chart .col:nth-child(5) .b{animation-delay:160ms}.chart .col:nth-child(6) .b{animation-delay:200ms}
+/* шапка, навигация, FAB */
+.top h1.fx-title{animation:titleIn 260ms var(--ease)}
+@keyframes titleIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.iconbtn.fx-ring svg{animation:bellRing 900ms ease 400ms;transform-origin:50% 12%}
+@keyframes bellRing{0%,100%{transform:rotate(0)}12%{transform:rotate(16deg)}26%{transform:rotate(-14deg)}40%{transform:rotate(10deg)}54%{transform:rotate(-7deg)}68%{transform:rotate(4deg)}82%{transform:rotate(-2deg)}}
+.dot{animation:dotPulse 1.8s ease-out 3}
+@keyframes dotPulse{0%{box-shadow:0 0 0 2px var(--bg),0 0 0 2px rgba(220,38,38,.55)}100%{box-shadow:0 0 0 2px var(--bg),0 0 0 9px rgba(220,38,38,0)}}
+.iconbtn svg{transition:transform var(--dur) var(--ease)}
+.iconbtn:active svg{transform:scale(.86)}
+nav.bottom button.fx-sel .pill{animation:pillIn 320ms var(--ease)}
+nav.bottom button.fx-sel svg{animation:iconBounce 420ms var(--ease)}
+@keyframes pillIn{from{transform:scaleX(.4);opacity:.3}to{transform:none;opacity:1}}
+@keyframes iconBounce{0%{transform:none}40%{transform:translateY(-3px) scale(1.16)}100%{transform:none}}
+nav.bottom button:active .pill{transform:scale(.9);transition:transform 100ms}
+.fab.fx-swap{animation:fabIn 320ms var(--ease)}
+@keyframes fabIn{from{transform:scale(.5) rotate(-90deg);opacity:0}to{transform:none;opacity:1}}
+.fab svg{transition:transform 250ms var(--ease)}
+.fab:hover svg{transform:rotate(90deg)}
+/* чекбоксы, переключатели, строки */
+.chk{position:relative}
+.chk.fx-pop i{animation:chkPop 340ms var(--ease)}
+.chk.fx-pop.on i svg{animation:chkDraw 280ms var(--ease) 60ms both}
+.chk.fx-pop.on::after{content:"";position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:2px solid var(--primary);pointer-events:none;animation:chkRing 480ms ease-out forwards}
+.chk.round.fx-pop.on::after{border-radius:50%}
+.cl-line .chk.fx-pop.on::after{width:20px;height:20px;margin:-10px 0 0 -10px}
+@keyframes chkPop{0%{transform:scale(.72)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes chkDraw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes chkRing{from{transform:scale(.8);opacity:.75}to{transform:scale(2);opacity:0}}
+.row.fx-strike .t{animation:doneFade 360ms var(--ease)}
+@keyframes doneFade{from{color:var(--text);transform:translateX(0)}40%{transform:translateX(4px)}to{transform:none}}
+.fx-pop .tg.on::after{animation:tgOn 220ms var(--ease)}
+.fx-pop .tg:not(.on)::after{animation:tgOff 220ms var(--ease)}
+@keyframes tgOn{from{transform:translateX(0)}}
+@keyframes tgOff{from{transform:translateX(20px)}}
+.fx-new{animation:newIn 380ms var(--ease) both}
+.fx-new > .row,.fx-new.note{animation:newIn 380ms var(--ease) both,flash 1.4s var(--ease)}
+@keyframes newIn{from{opacity:0;transform:translateY(-10px) scale(.98)}to{opacity:1;transform:none}}
+.fx-out{height:0!important;opacity:0;margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;overflow:hidden;transition:height 230ms var(--ease),opacity 170ms ease,margin 230ms var(--ease),padding 230ms var(--ease)}
+.row-wrap .del-bg{opacity:calc(.4 + var(--p,0) * .6);transition:background var(--dur-fast)}
+.row-wrap .del-bg svg{transform:scale(calc(.7 + var(--p,0) * .3));transition:transform 160ms var(--ease)}
+.row-wrap.armed .del-bg{background:#a61b1b}
+.row-wrap.armed .del-bg svg{transform:scale(1.3) rotate(-8deg)}
+/* плавающие подсказки (+500 ₽, 💧) */
+.fx-float{position:fixed;z-index:160;pointer-events:none;font-weight:800;font-size:var(--fs-md);color:var(--primary-text);text-shadow:0 1px 0 var(--surface);white-space:nowrap;animation:floatUp 950ms var(--ease) both}
+@keyframes floatUp{0%{opacity:0;transform:translate(-50%,6px) scale(.7)}18%{opacity:1;transform:translate(-50%,-6px) scale(1.08)}100%{opacity:0;transform:translate(-50%,-64px) scale(1)}}
+/* листы, плитки «Ещё», тосты */
+.sheet.show .sh-b > :not(form),.sheet.show .sh-b form > *{animation:rise 280ms var(--ease) both}
+.sheet.show .sh-b form > :nth-child(2),.sheet.show .sh-b > :nth-child(2){animation-delay:35ms}
+.sheet.show .sh-b form > :nth-child(3),.sheet.show .sh-b > :nth-child(3){animation-delay:70ms}
+.sheet.show .sh-b form > :nth-child(4){animation-delay:105ms}
+.sheet.show .sh-b form > :nth-child(n+5){animation-delay:140ms}
+.sheet.show .grid-tiles .gt{animation:pop-in 300ms var(--ease) both}
+.sheet.show .grid-tiles .gt:nth-child(2){animation-delay:25ms}.sheet.show .grid-tiles .gt:nth-child(3){animation-delay:50ms}
+.sheet.show .grid-tiles .gt:nth-child(4){animation-delay:75ms}.sheet.show .grid-tiles .gt:nth-child(5){animation-delay:100ms}
+.sheet.show .grid-tiles .gt:nth-child(6){animation-delay:125ms}.sheet.show .grid-tiles .gt:nth-child(7){animation-delay:150ms}
+.sheet.show .grid-tiles .gt:nth-child(n+8){animation-delay:175ms}
+.gt .gi{transition:transform var(--dur) var(--ease)}
+.gt:active .gi{transform:scale(.85) rotate(-6deg)}
+.toast{position:relative;overflow:hidden}
+.toast .tbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#a5b4fc;transform-origin:left;animation:tbar linear forwards}
+html[data-theme="dark"] .toast .tbar{background:#4338ca}
+@keyframes tbar{to{transform:scaleX(0)}}
+/* карточки, пустые состояния, ПИН */
+@media (hover:hover){
+  .tile,.note,.gt{transition:transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease),background var(--dur-fast)}
+  .tile:hover,.note:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+  .gt:hover{transform:translateY(-2px)}
+}
+.empty .ei{animation:bob 3.2s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+#lock.show{animation:lockIn 260ms var(--ease)}
+#lock.out{opacity:0;transform:scale(1.05);transition:opacity 260ms ease,transform 260ms var(--ease)}
+@keyframes lockIn{from{opacity:0}to{opacity:1}}
+.pin-dots i.on{animation:chkPop 220ms var(--ease)}
+.kv b{display:inline-block}
+/* смена темы — круговое раскрытие (View Transitions API) */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){z-index:2}
 @media (min-width:780px){
   .tiles{gap:var(--sp3)}
   .sheet{border-radius:var(--r-xl);bottom:var(--sp6)}
@@ -356,6 +452,7 @@ function plural(n, one, few, many) {
   if (n1 === 1) return one;
   return many;
 }
+function motionOK() { return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
 function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch (e) {} }
 function cap(s) { s = String(s || '').trim(); return s ? s[0].toUpperCase() + s.slice(1) : s; }
 function hl(text, q) {
@@ -632,7 +729,7 @@ function toast(text, undoFn, ms, btnLabel) {
   const box = $('#toasts');
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status');
-  el.innerHTML = '<span class="tt">' + esc(text) + '</span>' + (undoFn ? '<button type="button">' + esc(btnLabel || 'Вернуть') + '</button>' : '');
+  el.innerHTML = '<span class="tt">' + esc(text) + '</span>' + (undoFn ? '<button type="button">' + esc(btnLabel || 'Вернуть') + '</button><i class="tbar" style="animation-duration:' + (ms || 4000) + 'ms"></i>' : '');
   box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
   let gone = false;
@@ -642,10 +739,25 @@ function toast(text, undoFn, ms, btnLabel) {
 }
 /* удаление с возможностью вернуть (4 секунды) */
 function removeWithUndo(path, id, hid, label) {
+  const node = document.getElementById('it-' + id);
+  if (node && node.dataset.leaving) return;
+  if (node && $('#view').contains(node)) { leave(node, () => doRemove(path, id, hid, label)); vibrate(15); return; }
+  doRemove(path, id, hid, label); vibrate(15);
+}
+/* плавное «схлопывание» элемента перед удалением из списка */
+function leave(el, cb) {
+  if (!el || !motionOK()) { cb(); return; }
+  el.dataset.leaving = '1';
+  el.style.height = el.offsetHeight + 'px'; el.style.overflow = 'hidden';
+  void el.offsetWidth;
+  el.classList.add('fx-out');
+  setTimeout(cb, 240);
+}
+function doRemove(path, id, hid, label) {
   const a = colArr(path, hid); if (!a) return;
   const i = a.findIndex(x => x.id === id); if (i < 0) return;
   const [item] = a.splice(i, 1);
-  save(); render(); vibrate(15);
+  save(); render();
   toast((label || 'Удалено') + (item.title || item.name || item.who ? ': ' + (item.title || item.name || item.who) : ''), () => {
     const b = colArr(path, hid); if (!b) return;
     b.splice(Math.min(i, b.length), 0, item); save(); render();
@@ -847,6 +959,10 @@ function downloadFile(name, text, mime) {
     }
     st.dx = Math.min(0, dx);
     st.row.style.transform = 'translateX(' + st.dx + 'px)';
+    const wrap = st.row.parentNode, thr = Math.min(120, st.row.offsetWidth * 0.35);
+    wrap.style.setProperty('--p', Math.min(1, -st.dx / thr).toFixed(2));
+    const armed = st.dx < -thr;
+    if (armed !== !!st.armed) { st.armed = armed; wrap.classList.toggle('armed', armed); if (armed) vibrate(8); }
   }, { passive: true });
   const end = e => {
     if (!st || (e && e.pointerId !== st.id)) return;
@@ -860,6 +976,7 @@ function downloadFile(name, text, mime) {
       setTimeout(() => removeWithUndo(s.row.dataset.col, s.row.dataset.id, s.row.dataset.hid), 180);
     } else {
       s.row.style.transform = '';
+      s.row.parentNode.classList.remove('armed'); s.row.parentNode.style.removeProperty('--p');
       if (s.dx < -6) suppressClick = Date.now();
     }
     setTimeout(() => s.row.classList.remove('snap'), 260);
@@ -873,6 +990,11 @@ let suppressClick = 0;
    Часть 2: оболочка, «Сегодня», «Покупки», «Задачи»
    ===================================================================== */
 const UI = { selMode: false, sel: new Set(), lastRoute: '' };
+/* состояние анимаций: прошлые значения полос и чисел, уже показанные элементы, последний «отмеченный» контрол */
+const FX = { bars: {}, nums: {}, seen: new Set(), seenKey: '', pop: null, at: null, dir: '', bellRung: false };
+function fxNum(key, val, fmt) {
+  return '<span data-fx-num="' + esc(key) + '" data-v="' + num(val) + '" data-fmt="' + fmt + '">' + (fmt === 'money' ? money(val) : esc(val)) + '</span>';
+}
 const ACT = {};
 const VIEWS = {};
 
@@ -917,6 +1039,8 @@ function go(r, opts) {
   UI.selMode = false; UI.sel.clear();
   if (opts.hid && houseById(opts.hid)) DB.cur = opts.hid;
   if (opts.tab) { DB.ui.tabs = DB.ui.tabs || {}; DB.ui.tabs[r] = opts.tab; }
+  const idx = k => { const i = navKeys().indexOf(k); return i < 0 ? NAV_SLOTS : i; };
+  FX.dir = r === UI.lastRoute ? '' : idx(r) > idx(UI.lastRoute) ? 'r' : idx(r) < idx(UI.lastRoute) ? 'l' : '';
   DB.ui.route = r; save();
   render(true);
   window.scrollTo(0, 0);
@@ -930,47 +1054,125 @@ function flashItem(id) {
   row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
 }
 function tab(r, def) { return (DB.ui.tabs && DB.ui.tabs[r]) || def; }
-function setTab(r, t) { DB.ui.tabs = DB.ui.tabs || {}; DB.ui.tabs[r] = t; UI.selMode = false; UI.sel.clear(); save(); render(); }
+function setTab(r, t) { const same = tab(r, '') === t; DB.ui.tabs = DB.ui.tabs || {}; DB.ui.tabs[r] = t; UI.selMode = false; UI.sel.clear(); save(); render(same ? false : 'tab'); }
 ACT.tab = el => setTab(el.dataset.r, el.dataset.t);
 ACT.go = el => go(el.dataset.r, { tab: el.dataset.tab, hid: el.dataset.hid, focus: el.dataset.focus });
 
-function renderNav() {
+function renderNav(changed) {
   const r = route();
   const items = navKeys().map(k => [k, SECTIONS[k].icon, SECTIONS[k].short || SECTIONS[k].title]).concat([['more', 'grid', 'Ещё']]);
   const unpaid = H().pays.filter(p => !p.paid && p.date && daysFromToday(p.date) < 0).length;
   $('#nav').innerHTML = items.map(([k, ic, t]) => {
     const cur = k === 'more' ? !navKeys().includes(r) : r === k;
     const badge = k === 'util' && unpaid ? '<span class="badge-n num">' + unpaid + '</span>' : '';
-    return '<button data-act="' + (k === 'more' ? 'more' : 'go') + '" data-r="' + k + '"' + (cur ? ' aria-current="page"' : '') + '><span class="pill">' + icon(ic) + '</span>' + t + badge + '</button>';
+    return '<button data-act="' + (k === 'more' ? 'more' : 'go') + '" data-r="' + k + '"' + (cur ? ' aria-current="page"' + (changed && motionOK() ? ' class="fx-sel"' : '') : '') + '><span class="pill">' + icon(ic) + '</span>' + t + badge + '</button>';
   }).join('');
 }
-function renderTop() {
+function renderTop(changed) {
   const r = route();
   const multi = DB.houses.length > 1;
   const evs = computeEvents();
   const urgent = evs.some(e => e.lvl === 'bad' || e.lvl === 'warn');
   const dark = effectiveTheme() === 'dark';
   $('#top').innerHTML =
-    '<div class="ttl"><h1>' + esc(r === 'today' ? 'Мой Home' : SECTIONS[r].title) + '</h1>' +
+    '<div class="ttl"><h1' + (changed ? ' class="fx-title"' : '') + '>' + esc(r === 'today' ? 'Мой Home' : SECTIONS[r].title) + '</h1>' +
     (multi ? '<button class="house-sw" data-act="houseSwitch" aria-label="Сменить дом">' + icon('house', 'sm') + esc(H().name) + icon('chev', 'sm') + '</button>' : '') + '</div>' +
     '<button class="iconbtn" data-act="search" aria-label="Поиск">' + icon('search') + '</button>' +
-    '<button class="iconbtn" data-act="bell" aria-label="События' + (urgent ? ': есть срочные' : '') + '">' + icon('bell') + (urgent ? '<span class="dot"></span>' : '') + '</button>' +
+    '<button class="iconbtn' + (urgent && !FX.bellRung && motionOK() ? ' fx-ring' : '') + '" data-act="bell" aria-label="События' + (urgent ? ': есть срочные' : '') + '">' + icon('bell') + (urgent ? '<span class="dot"></span>' : '') + '</button>' +
     '<button class="iconbtn" data-act="themeToggle" aria-label="Переключить тему">' + icon(dark ? 'sun' : 'moon') + '</button>' +
     '<button class="iconbtn" data-act="topMenu" aria-label="Меню">' + icon('dots') + '</button>';
+  if (urgent) FX.bellRung = true;
 }
 function render(enter) {
   if (!DB) return;
   ensureBudget(); ensureMonthly();
   applyTheme();
-  renderTop(); renderNav();
   const r = route();
+  const changed = UI.lastRoute !== r;
+  const mode = enter === 'tab' ? 'tab' : (enter || changed) ? 'enter' : '';
+  renderTop(changed); renderNav(changed);
   const v = $('#view');
-  v.classList.remove('enter');
+  v.classList.remove('enter', 'enter-tab');
   v.innerHTML = VIEWS[r]();
-  if (enter || UI.lastRoute !== r) { void v.offsetWidth; v.classList.add('enter'); }
+  v.dataset.dir = mode === 'enter' ? FX.dir : '';
+  if (mode) { void v.offsetWidth; v.classList.add(mode === 'tab' ? 'enter-tab' : 'enter'); }
+  FX.dir = '';
   UI.lastRoute = r;
-  $('#fab').classList.toggle('hidden', r === 'settings' || UI.selMode);
+  const fab = $('#fab'); const wasHidden = fab.classList.contains('hidden');
+  fab.classList.toggle('hidden', r === 'settings' || UI.selMode);
+  if (!fab.classList.contains('hidden') && (changed || wasHidden) && motionOK()) { fab.classList.remove('fx-swap'); void fab.offsetWidth; fab.classList.add('fx-swap'); }
   if (VIEWS[r].after) VIEWS[r].after(v);
+  runFx(v, mode, r);
+}
+/* после отрисовки: полосы и кольцо плавно едут от прошлого значения, числа «докручиваются»,
+   новые записи въезжают, отмеченный чекбокс «щёлкает» */
+function runFx(v, mode, r) {
+  const anim = motionOK();
+  const slide = (el, prop, key, store, startEmpty) => {
+    const to = el.style[prop];
+    const from = store[key] != null ? store[key] : (mode ? startEmpty : null);
+    store[key] = to;
+    if (!anim || from == null || from === to) return;
+    el.style.transition = 'none'; el.style[prop] = from; void el.getBoundingClientRect();
+    el.style.transition = ''; el.style[prop] = to;
+  };
+  v.querySelectorAll('[data-fx-bar]').forEach(el => slide(el, 'width', el.dataset.fxBar, FX.bars, '0%'));
+  v.querySelectorAll('[data-fx-ring]').forEach(el => slide(el, 'strokeDashoffset', 'ring-' + el.dataset.fxRing, FX.bars, el.dataset.c + 'px'));
+  v.querySelectorAll('[data-fx-num]').forEach(el => {
+    const k = el.dataset.fxNum, to = +el.dataset.v;
+    const from = FX.nums[k] != null ? FX.nums[k] : (mode === 'enter' ? 0 : null);
+    FX.nums[k] = to;
+    if (anim && from != null && from !== to) tweenNum(el, from, to, el.dataset.fmt);
+  });
+  const ids = Array.from(v.querySelectorAll('[id^="it-"]')).map(e => e.id);
+  const key = r + '|' + DB.cur + '|' + JSON.stringify(DB.ui.tabs || {});
+  if (!mode && FX.seenKey === key && anim) ids.forEach(id => { if (!FX.seen.has(id)) document.getElementById(id).classList.add('fx-new'); });
+  FX.seen = new Set(ids); FX.seenKey = key;
+  if (FX.pop) {
+    const p = FX.pop; FX.pop = null;
+    if (anim) {
+      const el = v.querySelector(p) || document.querySelector(p);
+      if (el) { el.classList.add('fx-pop'); const row = el.closest('.row'); if (row && row.classList.contains('done')) row.classList.add('fx-strike'); }
+    }
+  }
+}
+function tweenNum(el, from, to, fmt) {
+  const final = el.textContent; const t0 = performance.now(), d = 600;
+  const step = now => {
+    if (!el.isConnected) return;
+    const k = Math.min(1, (now - t0) / d), e = 1 - Math.pow(1 - k, 3);
+    const val = Math.round(from + (to - from) * e);
+    el.textContent = k < 1 ? (fmt === 'money' ? money(val) : String(val)) : final;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  el.textContent = fmt === 'money' ? money(Math.round(from)) : String(Math.round(from));
+  requestAnimationFrame(step);
+}
+/* всплывающая подсказка над кнопкой: «+500 ₽», «💧» */
+function floatFx(text, rect, n) {
+  if (!motionOK() || !rect) return;
+  n = n || 1;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span'); s.className = 'fx-float'; s.textContent = text;
+    s.style.left = (rect.left + rect.width / 2 + (n > 1 ? (i - (n - 1) / 2) * 18 : 0)) + 'px';
+    s.style.top = (rect.top - 6) + 'px';
+    s.style.animationDelay = (i * 90) + 'ms';
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 1100 + i * 90);
+  }
+}
+/* смена темы с круговым раскрытием от кнопки (если браузер поддерживает View Transitions) */
+function themeTransition(fn, el) {
+  if (!document.startViewTransition || !motionOK()) { fn(); return; }
+  const rc = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+  const x = rc ? rc.left + rc.width / 2 : innerWidth / 2, y = rc ? rc.top + rc.height / 2 : 0;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  try {
+    const t = document.startViewTransition(fn);
+    t.ready.then(() => document.documentElement.animate(
+      { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + R + 'px at ' + x + 'px ' + y + 'px)'] },
+      { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  } catch (e) { fn(); }
 }
 
 ACT.more = () => {
@@ -1009,7 +1211,7 @@ ACT.houseSwitch = () => {
   menuSheet('Выберите дом', DB.houses.map(h => ({ label: h.name, sub: h.address || '', icon: 'house', on: h.id === DB.cur, fn: () => { DB.cur = h.id; UI.selMode = false; UI.sel.clear(); save(); render(true); toast('Дом: ' + h.name); } }))
     .concat([{ label: 'Управление домами', icon: 'gear', fn: () => go('settings') }]));
 };
-ACT.themeToggle = () => { DB.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; save(); render(); };
+ACT.themeToggle = el => themeTransition(() => { DB.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; save(); render(); }, el);
 ACT.topMenu = () => {
   menuSheet('Меню', [
     { label: 'Настройки', icon: 'gear', fn: () => go('settings') },
@@ -1072,10 +1274,10 @@ VIEWS.today = () => {
     '<div class="qa"><input class="inp" id="qInput" name="q" autocomplete="off" enterkeyhint="done" placeholder="молоко 2, хлеб, заплатить интернет до 10" aria-label="Быстрая запись"><button class="btn pri" type="submit" aria-label="Добавить">' + icon('plus', 'sm') + '</button></div>' +
     '<p class="hint" style="margin:8px 0 0">Через запятую: «молоко 2» — покупка, «заплатить интернет до 10» — срочная задача, «фильтр вода, под раковиной, каждые 3 мес» — фильтр.</p></form>';
   s += '<div class="tiles">' +
-    '<button class="tile" data-act="go" data-r="util" data-tab="pays"><span class="ti tc-bad">' + icon('wallet') + '</span><span><span class="v" title="' + money(unpaid) + '">' + money(Math.round(unpaid)) + '</span><span class="l">не оплачено</span></span></button>' +
-    '<button class="tile" data-act="go" data-r="tasks"><span class="ti tc-warn">' + icon('check') + '</span><span><span class="v num">' + hot.length + '</span><span class="l">' + plural(hot.length, 'горящая задача', 'горящие задачи', 'горящих задач') + '</span></span></button>' +
-    '<button class="tile" data-act="go" data-r="plants"><span class="ti tc-ok">' + icon('drop') + '</span><span><span class="v num">' + pd.length + '</span><span class="l">к поливу</span></span></button></div>';
-  s += '<div class="card"><div class="ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="26"/><circle class="fg" cx="32" cy="32" r="26" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct / 100)).toFixed(1) + '"/></svg>' +
+    '<button class="tile" data-act="go" data-r="util" data-tab="pays"><span class="ti tc-bad">' + icon('wallet') + '</span><span><span class="v" title="' + money(unpaid) + '">' + fxNum('unpaid', Math.round(unpaid), 'money') + '</span><span class="l">не оплачено</span></span></button>' +
+    '<button class="tile" data-act="go" data-r="tasks"><span class="ti tc-warn">' + icon('check') + '</span><span><span class="v num">' + fxNum('hot', hot.length, 'int') + '</span><span class="l">' + plural(hot.length, 'горящая задача', 'горящие задачи', 'горящих задач') + '</span></span></button>' +
+    '<button class="tile" data-act="go" data-r="plants"><span class="ti tc-ok">' + icon('drop') + '</span><span><span class="v num">' + fxNum('plants', pd.length, 'int') + '</span><span class="l">к поливу</span></span></button></div>';
+  s += '<div class="card"><div class="ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="26"/><circle class="fg" cx="32" cy="32" r="26" stroke-dasharray="' + C.toFixed(1) + '" data-fx-ring="today" data-c="' + C.toFixed(1) + '" style="stroke-dashoffset:' + (C * (1 - pct / 100)).toFixed(1) + 'px"/></svg>' +
     '<div><div style="font-weight:750;font-size:var(--fs-lg)">Задачи на сегодня</div><div class="muted num">' +
     (pr.total ? 'Выполнено ' + pr.done + ' из ' + pr.total + (pr.open === 0 ? ' — всё готово! 🎉' : '') : 'На сегодня задач нет') + '</div></div></div></div>';
   s += secH('Горящие задачи', hot.length ? '<button class="btn ghost sm" data-act="go" data-r="tasks">Все</button>' : '');
@@ -1207,8 +1409,8 @@ VIEWS.shop = () => {
     const pct = Math.min(100, b.spent / b.limit * 100);
     const cls = pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : '';
     s += '<div class="card"><div class="kv"><span class="muted small">Бюджет на ' + MONTHS_S[new Date().getMonth()] + '. · все дома</span><button class="btn ghost sm" data-act="budgetEdit">Изменить</button></div>' +
-      '<div class="kv"><b>' + money(b.spent) + '</b><span class="muted num">из ' + money(b.limit) + '</span></div>' +
-      '<div class="bar ' + cls + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="kv"><b>' + fxNum('spent', b.spent, 'money') + '</b><span class="muted num">из ' + money(b.limit) + '</span></div>' +
+      '<div class="bar ' + cls + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><i data-fx-bar="budget" style="width:' + pct + '%"></i></div>' +
       '<div class="small muted num" style="margin-top:6px">' + (b.spent > b.limit ? 'Перерасход ' + money(b.spent - b.limit) : 'Осталось ' + money(b.limit - b.spent)) + '</div></div>';
   } else {
     s += '<button class="card row tap" style="width:100%;padding:12px 16px" data-act="budgetEdit"><span class="ti tc-pri" style="width:36px;height:36px;border-radius:10px;display:grid;place-items:center">' + icon('wallet', 'sm') + '</span><span class="main" style="text-align:left"><span class="t">Бюджет на месяц</span><span class="s">Задайте лимит — потраченное считается при отметке «куплено»</span></span>' + icon('right', 'sm') + '</button>';
@@ -1397,6 +1599,8 @@ function pushArchive(t, h) {
 ACT.taskToggle = el => {
   const h = houseById(el.dataset.hid) || H();
   const t = h.tasks.find(x => x.id === el.dataset.id); if (!t) return;
+  const node = document.getElementById('it-' + t.id);
+  if (node && node.dataset.leaving) return;
   vibrate(14);
   if (t.done) { t.done = false; delete t.doneAt; save(); render(); return; }
   const rec = pushArchive(t, h);
@@ -1408,9 +1612,20 @@ ACT.taskToggle = el => {
     save(); render();
     toast('Готово! Следующий раз: ' + fmtDate(nd), () => { t.due = prev; DB.archive = DB.archive.filter(a => a.id !== rec.id); save(); render(); });
   } else if (t.due) {
-    const i = h.tasks.indexOf(t); h.tasks.splice(i, 1);
-    save(); render();
-    toast('Выполнено и перенесено в архив', () => { h.tasks.splice(Math.min(i, h.tasks.length), 0, t); DB.archive = DB.archive.filter(a => a.id !== rec.id); save(); render(); });
+    const finish = () => {
+      const i = h.tasks.indexOf(t); if (i < 0) return; h.tasks.splice(i, 1);
+      save(); render();
+      toast('Выполнено и перенесено в архив', () => { h.tasks.splice(Math.min(i, h.tasks.length), 0, t); DB.archive = DB.archive.filter(a => a.id !== rec.id); save(); render(); });
+      checkConfetti();
+    };
+    /* сначала галочка и «зачёркивание», потом строка плавно уходит */
+    if (node && motionOK()) {
+      FX.pop = null; node.dataset.leaving = '1';
+      el.classList.add('on', 'fx-pop'); el.setAttribute('aria-checked', 'true');
+      const rw = node.querySelector('.row'); if (rw) rw.classList.add('done', 'fx-strike');
+      setTimeout(() => { delete node.dataset.leaving; leave(node, finish); }, 320);
+    } else finish();
+    return;
   } else {
     t.done = true; t.doneAt = today(); save(); render();
   }
@@ -1490,7 +1705,7 @@ function paysView(h) {
   const unpaid = h.pays.filter(p => !p.paid);
   const sum = unpaid.reduce((a, p) => a + p.sum, 0);
   const paidMonth = h.pays.filter(p => p.paid && (p.paidAt || p.date || '').slice(0, 7) === monthKey()).reduce((a, p) => a + p.sum, 0);
-  let s = '<div class="sum2"><div class="card"><div class="muted small">Не оплачено</div><div class="num" style="font-size:var(--fs-xl);font-weight:800;color:' + (sum ? 'var(--bad)' : 'var(--ok)') + '">' + money(sum) + '</div><div class="xs muted">' + unpaid.length + ' ' + plural(unpaid.length, 'счёт', 'счёта', 'счетов') + '</div></div>' +
+  let s = '<div class="sum2"><div class="card"><div class="muted small">Не оплачено</div><div class="num" style="font-size:var(--fs-xl);font-weight:800;color:' + (sum ? 'var(--bad)' : 'var(--ok)') + '">' + fxNum('pays-' + h.id, sum, 'money') + '</div><div class="xs muted">' + unpaid.length + ' ' + plural(unpaid.length, 'счёт', 'счёта', 'счетов') + '</div></div>' +
     '<div class="card"><div class="muted small">Оплачено в этом месяце</div><div class="num" style="font-size:var(--fs-xl);font-weight:800">' + money(paidMonth) + '</div></div></div>';
   if (!h.pays.length) return s + emptyState('wallet', 'Платежей пока нет. Добавьте счёт или настройте ежемесячные.', 'Добавить платёж', 'fab');
   const list = h.pays.slice().sort((a, b) => (a.paid - b.paid) || ((a.date || '9') < (b.date || '9') ? -1 : 1) * (a.paid ? -1 : 1));
@@ -1521,7 +1736,7 @@ function payForm(p) {
   });
 }
 ACT.payEdit = el => { const p = H().pays.find(x => x.id === el.dataset.id); if (p) payForm(p); };
-ACT.payToggle = el => { const p = H().pays.find(x => x.id === el.dataset.id); if (!p) return; p.paid = !p.paid; p.paidAt = p.paid ? today() : ''; vibrate(12); save(); render(); if (p.paid) toast('Оплачено: ' + p.name + ' — ' + money(p.sum)); };
+ACT.payToggle = el => { const p = H().pays.find(x => x.id === el.dataset.id); if (!p) return; p.paid = !p.paid; p.paidAt = p.paid ? today() : ''; vibrate(12); if (p.paid) floatFx('✓ ' + money(p.sum), FX.at); save(); render(); if (p.paid) toast('Оплачено: ' + p.name + ' — ' + money(p.sum)); };
 ACT.paysClear = () => { const h = H(); const rm = h.pays.filter(p => p.paid); h.pays = h.pays.filter(p => !p.paid); save(); render(); toast('Убрано: ' + rm.length, () => { H().pays.push(...rm); save(); render(); }); };
 
 /* ---------- счётчики ---------- */
@@ -1800,8 +2015,8 @@ VIEWS.debts = () => {
   const open = h.debts.filter(d => !d.paid);
   const inSum = open.filter(d => d.dir === 'in').reduce((a, d) => a + d.sum, 0);
   const outSum = open.filter(d => d.dir === 'out').reduce((a, d) => a + d.sum, 0);
-  let s = '<div class="sum2"><div class="card"><div class="muted small">Мне должны</div><div class="num" style="font-size:var(--fs-xl);font-weight:800;color:var(--ok)">' + money(inSum) + '</div></div>' +
-    '<div class="card"><div class="muted small">Я должен</div><div class="num" style="font-size:var(--fs-xl);font-weight:800;color:var(--bad)">' + money(outSum) + '</div></div></div>';
+  let s = '<div class="sum2"><div class="card"><div class="muted small">Мне должны</div><div class="num" style="font-size:var(--fs-xl);font-weight:800;color:var(--ok)">' + fxNum('debt-in-' + h.id, inSum, 'money') + '</div></div>' +
+    '<div class="card"><div class="muted small">Я должен</div><div class="num" style="font-size:var(--fs-xl);font-weight:800;color:var(--bad)">' + fxNum('debt-out-' + h.id, outSum, 'money') + '</div></div></div>';
   if (!h.debts.length) return s + emptyState('wallet', 'Записывайте, кто кому сколько должен.', 'Добавить долг', 'fab');
   const list = h.debts.slice().sort((a, b) => (a.paid - b.paid) || ((a.due || '9') < (b.due || '9') ? -1 : 1));
   s += '<div class="list">' + list.map(d => {
@@ -1872,6 +2087,7 @@ function plantForm(p) {
 ACT.plantEdit = el => { const p = H().plants.find(x => x.id === el.dataset.id); if (p) plantForm(p); };
 ACT.plantWater = el => {
   const p = H().plants.find(x => x.id === el.dataset.id); if (!p) return;
+  floatFx('💧', FX.at, 3);
   const prev = p.last; p.last = today(); vibrate(14); save(); render();
   toast('💧 ' + p.name + ' полит(а). Следующий полив: ' + fmtDate(plantNext(p)), () => { p.last = prev; save(); render(); });
 };
@@ -2030,8 +2246,8 @@ VIEWS.goals = () => {
     const pct = g.target ? Math.min(100, g.saved / g.target * 100) : 0;
     const done = g.saved >= g.target && g.target > 0;
     return '<div class="card" id="it-' + esc(g.id) + '"><h2><span style="flex:1;word-break:break-word">' + (done ? '🏆 ' : '🎯 ') + esc(g.name) + '</span><button class="mini" data-act="goalEdit" data-id="' + esc(g.id) + '" aria-label="Изменить цель">' + icon('edit', 'sm') + '</button></h2>' +
-      '<div class="kv"><b>' + money(g.saved) + '</b><span class="muted num">из ' + money(g.target) + '</span></div>' +
-      '<div class="bar ' + (done ? '' : 'pri') + '" role="progressbar" aria-valuenow="' + Math.round(pct) + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="kv"><b>' + fxNum('goal-' + g.id, g.saved, 'money') + '</b><span class="muted num">из ' + money(g.target) + '</span></div>' +
+      '<div class="bar ' + (done ? '' : 'pri') + '" role="progressbar" aria-valuenow="' + Math.round(pct) + '" aria-valuemin="0" aria-valuemax="100"><i data-fx-bar="goal-' + esc(g.id) + '" style="width:' + pct + '%"></i></div>' +
       '<div class="small muted num" style="margin:6px 0 12px">' + (done ? 'Цель достигнута! 🎉' : Math.round(pct) + '% · осталось ' + money(g.target - g.saved)) + '</div>' +
       '<div class="btn-row"><button class="btn soft" data-act="goalAdd" data-id="' + esc(g.id) + '" data-v="500">+500</button><button class="btn soft" data-act="goalAdd" data-id="' + esc(g.id) + '" data-v="1000">+1000</button><button class="btn" data-act="goalCustom" data-id="' + esc(g.id) + '">Своя сумма</button></div></div>';
   }).join('');
@@ -2047,7 +2263,7 @@ function goalContribute(g, v) {
     dialog({ title: '🏆 Цель достигнута!', text: '«' + g.name + '» — накоплено ' + money(g.saved) + '. Поздравляем!', ok: 'Ура!', cancel: false });
   } else toast((v >= 0 ? '+' : '') + money(v) + ' → ' + g.name, () => { g.saved = prev; save(); render(); });
 }
-ACT.goalAdd = el => { const g = DB.goals.find(x => x.id === el.dataset.id); if (g) goalContribute(g, num(el.dataset.v)); };
+ACT.goalAdd = el => { const g = DB.goals.find(x => x.id === el.dataset.id); if (!g) return; floatFx('+' + money(num(el.dataset.v)), FX.at); goalContribute(g, num(el.dataset.v)); };
 ACT.goalCustom = el => {
   const g = DB.goals.find(x => x.id === el.dataset.id); if (!g) return;
   formSheet({
@@ -2166,7 +2382,7 @@ VIEWS.settings = () => {
   s += '<div class="list">' + setRow('info', 'Мой Home ' + APP_VER, 'Работает офлайн, без серверов и рекламы', 'about') + '</div>';
   return s;
 };
-ACT.setTheme = el => { DB.settings.theme = el.dataset.v; save(); render(); };
+ACT.setTheme = el => { if (DB.settings.theme === el.dataset.v) return; themeTransition(() => { DB.settings.theme = el.dataset.v; save(); render(); }, el); };
 ACT.setBig = () => { DB.settings.big = !DB.settings.big; save(); render(); };
 ACT.setSound = () => { DB.settings.sound = !DB.settings.sound; save(); render(); if (DB.settings.sound) beep(); };
 ACT.setSection = el => { const k = el.dataset.k; const hd = DB.settings.hidden; const i = hd.indexOf(k); if (i >= 0) hd.splice(i, 1); else hd.push(k); save(); render(); };
@@ -2483,7 +2699,7 @@ function showLock() {
   closeAllSheets();
   const lk = $('#lock');
   lk.innerHTML = pinPadHTML('Введите ПИН', 'Мой Home заблокирован') + '<button class="btn ghost sm" data-forgot style="margin-top:20px">Забыли ПИН?</button><p class="xs muted" style="max-width:300px;text-align:center;margin-top:8px">' + esc(PIN_NOTE) + '</p>';
-  lk.classList.add('show');
+  lk.classList.remove('out'); lk.classList.add('show');
   document.body.style.overflow = 'hidden';
   if (lockUnbind) lockUnbind();
   lockUnbind = bindPinPad(lk, v => {
@@ -2496,7 +2712,13 @@ function showLock() {
     }
   };
 }
-function hideLock() { const lk = $('#lock'); lk.classList.remove('show'); lk.innerHTML = ''; document.body.style.overflow = ''; if (lockUnbind) { lockUnbind(); lockUnbind = null; } }
+function hideLock() {
+  const lk = $('#lock');
+  if (lockUnbind) { lockUnbind(); lockUnbind = null; }
+  document.body.style.overflow = '';
+  const done = () => { lk.classList.remove('show', 'out'); lk.innerHTML = ''; };
+  if (motionOK() && lk.classList.contains('show')) { lk.classList.add('out'); setTimeout(done, 270); } else done();
+}
 function setPinFlow() {
   let first = '';
   let unbind = null;
@@ -2594,8 +2816,17 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act];
-  if (fn) { e.preventDefault(); fn(el, e); }
+  if (!fn) return;
+  e.preventDefault();
+  FX.at = el.getBoundingClientRect();
+  if (POP_ACTS.has(el.dataset.act)) {
+    let sel = '[data-act="' + el.dataset.act + '"]';
+    ['id', 'line', 'k', 'i'].forEach(a => { if (el.dataset[a] != null) sel += '[data-' + a + '="' + CSS.escape(el.dataset[a]) + '"]'; });
+    FX.pop = sel;
+  }
+  fn(el, e);
 }, true);
+const POP_ACTS = new Set(['shopToggle', 'taskToggle', 'payToggle', 'debtToggle', 'noteCheck', 'selToggle', 'setBig', 'setSound', 'setSection']);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (closeTopSheet()) e.preventDefault(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-act][tabindex], .note[data-act], [role="button"][tabindex], [role="switch"][tabindex]') && !e.target.matches('button,input,textarea')) {
