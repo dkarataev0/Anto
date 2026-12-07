@@ -54,6 +54,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 svg.ic{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 svg.ic.sm{width:18px;height:18px}
+svg.ic.up{transform:rotate(180deg)}
 
 /* ----- layout ----- */
 #app{max-width:780px;margin:0 auto;min-height:100vh;min-height:100dvh;padding-bottom:calc(var(--nav-h) + var(--safe-b) + 96px)}
@@ -431,21 +432,23 @@ function greeting() {
 
 /* ---------- модель данных ---------- */
 const SECTIONS = {
-  today:    { title: 'Сегодня',        icon: 'home',    main: true },
-  shop:     { title: 'Покупки',        icon: 'cart',    main: true },
-  tasks:    { title: 'Задачи',         icon: 'check',   main: true },
-  util:     { title: 'Коммуналка',     icon: 'bolt',    main: true },
+  today:    { title: 'Сегодня',        icon: 'home',    color: 'tc-pri' },
+  shop:     { title: 'Покупки',        icon: 'cart',    color: 'tc-ok' },
+  tasks:    { title: 'Задачи',         icon: 'check',   color: 'tc-warn' },
+  util:     { title: 'Коммуналка',     icon: 'bolt',    color: 'tc-bad' },
   house:    { title: 'Дом',            icon: 'house',   color: 'tc-pri' },
   debts:    { title: 'Долги',          icon: 'wallet',  color: 'tc-warn' },
   plants:   { title: 'Растения',       icon: 'leaf',    color: 'tc-ok' },
   notes:    { title: 'Заметки',        icon: 'note',    color: 'tc-info' },
-  bdays:    { title: 'Дни рождения',   icon: 'gift',    color: 'tc-bad' },
+  bdays:    { title: 'Дни рождения',   icon: 'gift',    color: 'tc-bad', short: 'Дни рожд.' },
   goals:    { title: 'Цели',           icon: 'target',  color: 'tc-pri' },
-  expiry:   { title: 'Сроки продуктов',icon: 'clock',   color: 'tc-warn' },
-  settings: { title: 'Настройки',      icon: 'gear',    color: 'tc-info' }
+  expiry:   { title: 'Сроки продуктов',icon: 'clock',   color: 'tc-warn', short: 'Сроки' },
+  settings: { title: 'Настройки',      icon: 'gear',    color: 'tc-info', short: 'Настройки' }
 };
-const MORE_SECTIONS = ['house', 'debts', 'plants', 'notes', 'bdays', 'goals', 'expiry', 'settings'];
-const HIDEABLE = ['house', 'debts', 'plants', 'notes', 'bdays', 'goals', 'expiry'];
+const ALL_SECTIONS = ['today', 'shop', 'tasks', 'util', 'house', 'debts', 'plants', 'notes', 'bdays', 'goals', 'expiry', 'settings'];
+const DEFAULT_NAV = ['today', 'shop', 'tasks', 'util'];
+const NAV_SLOTS = 4;
+const HIDEABLE = ['today', 'shop', 'tasks', 'util', 'house', 'debts', 'plants', 'notes', 'bdays', 'goals', 'expiry'];
 const SHOP_CATS = [['food', 'Продукты'], ['home', 'Для дома'], ['build', 'Стройка']];
 const PRIO = { 1: ['Высокий', 'bad'], 2: ['Средний', 'warn'], 3: ['Низкий', 'ok'] };
 const REPEAT = { none: 'Не повторять', week: 'Каждую неделю', month: 'Каждый месяц' };
@@ -466,7 +469,7 @@ function defaultData(houseName) {
     notes: [], bdays: [], goals: [], expiry: [],
     archive: [], templates: DEFAULT_TEMPLATES.slice(), freq: {},
     budget: { limit: 0, month: monthKey(), spent: 0 },
-    settings: { theme: 'system', big: false, hidden: [], pin: '', pinUntil: 0, sound: true, hints: {}, notifDay: '', beepDay: '', confettiDay: '' },
+    settings: { theme: 'system', big: false, hidden: [], pin: '', pinUntil: 0, sound: true, hints: {}, notifDay: '', beepDay: '', confettiDay: '', nav: DEFAULT_NAV.slice() },
     ui: {}
   };
 }
@@ -515,6 +518,8 @@ function migrate(raw) {
   d.settings = Object.assign({}, base.settings, obj(d.settings));
   d.settings.hidden = arr(d.settings.hidden).filter(k => HIDEABLE.includes(k));
   d.settings.hints = obj(d.settings.hints);
+  { const nv = arr(d.settings.nav).filter((k, i, a) => SECTIONS[k] && a.indexOf(k) === i);
+    d.settings.nav = nv.length === NAV_SLOTS ? nv : DEFAULT_NAV.slice(); }
   if (!['light', 'dark', 'system'].includes(d.settings.theme)) d.settings.theme = 'system';
   if (!/^\d{4}$/.test(d.settings.pin || '')) d.settings.pin = '';
   d.ui = obj(d.ui);
@@ -904,7 +909,8 @@ function applyTheme() {
 try { mqDark.addEventListener('change', () => { if (DB && DB.settings.theme === 'system') { applyTheme(); renderTop(); } }); } catch (e) {}
 
 /* ---------- навигация ---------- */
-function route() { const r = DB.ui.route; return SECTIONS[r] && !(DB.settings.hidden.includes(r)) ? r : 'today'; }
+function navKeys() { return DB.settings.nav; }
+function route() { const r = DB.ui.route; return SECTIONS[r] && !(DB.settings.hidden.includes(r) && !navKeys().includes(r)) ? r : navKeys()[0]; }
 function go(r, opts) {
   opts = opts || {};
   closeAllSheets();
@@ -930,10 +936,10 @@ ACT.go = el => go(el.dataset.r, { tab: el.dataset.tab, hid: el.dataset.hid, focu
 
 function renderNav() {
   const r = route();
-  const items = [['today', 'home', 'Сегодня'], ['shop', 'cart', 'Покупки'], ['tasks', 'check', 'Задачи'], ['util', 'bolt', 'Коммуналка'], ['more', 'grid', 'Ещё']];
+  const items = navKeys().map(k => [k, SECTIONS[k].icon, SECTIONS[k].short || SECTIONS[k].title]).concat([['more', 'grid', 'Ещё']]);
   const unpaid = H().pays.filter(p => !p.paid && p.date && daysFromToday(p.date) < 0).length;
   $('#nav').innerHTML = items.map(([k, ic, t]) => {
-    const cur = k === 'more' ? !SECTIONS[r].main : r === k;
+    const cur = k === 'more' ? !navKeys().includes(r) : r === k;
     const badge = k === 'util' && unpaid ? '<span class="badge-n num">' + unpaid + '</span>' : '';
     return '<button data-act="' + (k === 'more' ? 'more' : 'go') + '" data-r="' + k + '"' + (cur ? ' aria-current="page"' : '') + '><span class="pill">' + icon(ic) + '</span>' + t + badge + '</button>';
   }).join('');
@@ -968,13 +974,37 @@ function render(enter) {
 }
 
 ACT.more = () => {
-  const list = MORE_SECTIONS.filter(k => !DB.settings.hidden.includes(k));
+  const list = moreKeys();
   openSheet({
     title: 'Ещё',
-    body: '<div class="grid-tiles">' + list.map(k => '<button class="gt" data-k="' + k + '"><span class="gi ' + SECTIONS[k].color + '">' + icon(SECTIONS[k].icon) + '</span>' + esc(SECTIONS[k].title) + '</button>').join('') + '</div>',
-    onOpen(sh, close) { sh.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { close(true); go(b.dataset.k); }); }
+    body: '<div class="grid-tiles">' + list.map(k => '<button class="gt" data-k="' + k + '"><span class="gi ' + SECTIONS[k].color + '">' + icon(SECTIONS[k].icon) + '</span>' + esc(SECTIONS[k].title) + '</button>').join('') + '</div>' +
+      '<button class="btn ghost sm block" data-navcfg style="margin-top:4px">' + icon('edit', 'sm') + 'Настроить нижнюю панель</button>',
+    onOpen(sh, close) {
+      sh.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { close(true); go(b.dataset.k); });
+      sh.querySelector('[data-navcfg]').onclick = () => { close(true); go('settings', { focus: 'navcfg' }); };
+    }
   });
 };
+/* разделы, которых нет на нижней панели, — в листе «Ещё» (скрытые — не показываем, «Настройки» — всегда) */
+function moreKeys() { return ALL_SECTIONS.filter(k => !navKeys().includes(k) && (k === 'settings' || !DB.settings.hidden.includes(k))); }
+function hideable() { return ALL_SECTIONS.filter(k => k !== 'settings' && !navKeys().includes(k)); }
+ACT.navMove = el => {
+  const nav = navKeys(); const i = +el.dataset.i, j = i + (+el.dataset.d);
+  if (j < 0 || j >= nav.length) return;
+  [nav[i], nav[j]] = [nav[j], nav[i]]; vibrate(8); save(); render();
+  const b = document.querySelector('[data-act="navMove"][data-i="' + j + '"][data-d="' + el.dataset.d + '"]') || document.querySelector('[data-act="navMove"][data-i="' + j + '"]');
+  if (b && !b.disabled) b.focus({ preventScroll: true });
+};
+ACT.navReplace = el => {
+  const i = +el.dataset.i; const nav = navKeys();
+  const opts = ALL_SECTIONS.filter(k => !nav.includes(k));
+  menuSheet('Вместо «' + SECTIONS[nav[i]].title + '»', opts.map(k => ({ label: SECTIONS[k].title, icon: SECTIONS[k].icon, fn: () => {
+    const old = nav[i]; nav[i] = k;
+    DB.settings.hidden = DB.settings.hidden.filter(x => x !== k);
+    save(); render(); toast('Раздел «' + SECTIONS[old].title + '» теперь в «Ещё»');
+  } })));
+};
+ACT.navReset = () => { DB.settings.nav = DEFAULT_NAV.slice(); save(); render(); toast('Порядок по умолчанию восстановлен'); };
 ACT.houseSwitch = () => {
   menuSheet('Выберите дом', DB.houses.map(h => ({ label: h.name, sub: h.address || '', icon: 'house', on: h.id === DB.cur, fn: () => { DB.cur = h.id; UI.selMode = false; UI.sel.clear(); save(); render(true); toast('Дом: ' + h.name); } }))
     .concat([{ label: 'Управление домами', icon: 'gear', fn: () => go('settings') }]));
@@ -2103,8 +2133,16 @@ VIEWS.settings = () => {
   let s = secH('Внешний вид');
   s += '<div class="card"><div class="seg" role="tablist" style="margin-bottom:4px">' + [['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Системная']].map(([k, t]) => '<button role="tab" aria-selected="' + (st.theme === k) + '" data-act="setTheme" data-v="' + k + '">' + t + '</button>').join('') + '</div></div>';
   s += '<div class="list">' + swRow('Крупный шрифт', 'Увеличенный текст во всём приложении', st.big, 'setBig') + '</div>';
+  const nav = navKeys();
+  const isDef = nav.join() === DEFAULT_NAV.join();
+  s += '<div id="it-navcfg">' + secH('Нижняя панель', isDef ? '' : '<button class="btn ghost sm" data-act="navReset">Сбросить</button>');
+  s += '<div class="list">' + nav.map((k, i) => '<div class="row"><span class="gi ' + SECTIONS[k].color + '" style="width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none">' + icon(SECTIONS[k].icon, 'sm') + '</span>' +
+    '<div class="main tap" data-act="navReplace" data-i="' + i + '" role="button" tabindex="0"><div class="t">' + (i + 1) + '. ' + esc(SECTIONS[k].title) + '</div><div class="s">Нажмите, чтобы заменить</div></div>' +
+    '<button class="mini" data-act="navMove" data-i="' + i + '" data-d="-1" aria-label="Выше"' + (i === 0 ? ' disabled style="opacity:.3"' : '') + '>' + icon('chev', 'sm up') + '</button>' +
+    '<button class="mini" data-act="navMove" data-i="' + i + '" data-d="1" aria-label="Ниже"' + (i === nav.length - 1 ? ' disabled style="opacity:.3"' : '') + '>' + icon('chev', 'sm') + '</button></div>').join('') +
+    '<div class="row"><span class="gi" style="width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;background:var(--surface2)">' + icon('grid', 'sm') + '</span><div class="main"><div class="t">5. Ещё</div><div class="s">Всегда последний — здесь остальные разделы</div></div></div></div></div>';
   s += secH('Разделы в «Ещё»');
-  s += '<div class="list">' + HIDEABLE.map(k => swRow(SECTIONS[k].title, '', !st.hidden.includes(k), 'setSection', attrs({ k }))).join('') + '</div>';
+  s += '<div class="list">' + hideable().map(k => swRow(SECTIONS[k].title, '', !st.hidden.includes(k), 'setSection', attrs({ k }))).join('') + '</div>';
   s += secH('Уведомления');
   s += '<div class="list"><div class="row"><div class="main"><div class="t">Системные уведомления</div><div class="s">' + esc(permText) + '. Раз в день, пока вкладка открыта или приложение установлено.</div></div></div>' +
     (perm === 'default' ? setRow('bell', 'Разрешить уведомления', '', 'notifAsk') : '') +
